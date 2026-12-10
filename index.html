@@ -80,6 +80,7 @@ header p{margin:0 0 14px;opacity:.75;font-size:14px}
 <style>
 main{padding:18px 0 60px}
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.stats.s5{grid-template-columns:repeat(5,minmax(0,1fr))}
 .stat{background:var(--pn);border-radius:10px;padding:12px 14px;border:1px solid var(--ln)}
 .stat b{display:block;font-size:clamp(24px,4vw,32px);line-height:1.1}
 .stat span{font-size:13px;color:var(--mu)}
@@ -118,7 +119,7 @@ main{padding:18px 0 60px}
 .meta dt{color:var(--mu);font-size:12px}.meta dd{margin:0}
 .acts{display:flex;gap:8px;flex-wrap:wrap}
 .empty{background:var(--pn);border:1px dashed var(--ln);border-radius:12px;padding:28px;text-align:center;color:var(--mu)}
-@media(max-width:600px){.at2{grid-template-columns:minmax(0,1fr) auto}.at2 .a-dr{grid-column:1/-1}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.fl{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.fl input{grid-column:1/-1}.at{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.at .d{grid-column:1/-1}}
+@media(max-width:600px){.stats.s5{grid-template-columns:repeat(2,minmax(0,1fr))}.stats.s5 .stat:first-child{grid-column:1/-1}.at2{grid-template-columns:minmax(0,1fr) auto}.at2 .a-dr{grid-column:1/-1}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.fl{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.fl input{grid-column:1/-1}.at{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.at .d{grid-column:1/-1}}
 </style>
 <main class="wrap">
   <div id="banner"></div>
@@ -126,7 +127,7 @@ main{padding:18px 0 60px}
     <div class="stats" id="stats"></div>
     <div class="fl">
       <input id="q" type="search" placeholder="Search ticket, location, tenant, job…" aria-label="Search">
-      <select id="fSt" aria-label="Status"><option value="active">Open &amp; in progress</option><option value="all">All tickets</option><option>Open</option><option>In progress</option><option>Closed</option><option value="overdue">Overdue</option></select>
+      <select id="fSt" aria-label="Status"><option value="active">Pending (not closed)</option><option value="all">All tickets</option><option value="Open">Not started</option><option>In progress</option><option>Closed</option><option value="overdue">Overdue</option></select>
       <select id="fAr" aria-label="Area"><option value="">All areas</option><option value="common">Common areas</option><option value="tenant">Tenant premises</option></select>
     </div>
     <div id="list"></div>
@@ -335,7 +336,7 @@ function renderTickets(){
   const all=scoped(),t0=today(),m0=t0.slice(0,7);
   const c={o:0,p:0,od:0,cm:0};
   all.forEach(t=>{const s=status(t);if(s==='Open')c.o++;if(s==='In progress')c.p++;if(overdue(t))c.od++;if(t.closed&&t.closed.startsWith(m0))c.cm++});
-  $('#stats').innerHTML=`<div class="stat"><b>${c.o}</b><span>Open</span></div><div class="stat"><b>${c.p}</b><span>In progress</span></div><div class="stat ${c.od?'al':''}"><b>${c.od}</b><span>Overdue</span></div><div class="stat"><b>${c.cm}</b><span>Closed this month</span></div>`;
+  $('#stats').className='stats s5';$('#stats').innerHTML=`<div class="stat"><b>${c.o+c.p}</b><span>Pending work</span></div><div class="stat"><b>${c.o}</b><span>Not started</span></div><div class="stat"><b>${c.p}</b><span>In progress</span></div><div class="stat ${c.od?'al':''}"><b>${c.od}</b><span>Overdue</span></div><div class="stat"><b>${c.cm}</b><span>Closed this month</span></div>`;
   const q=ui.q.trim().toLowerCase();
   let ls=all.filter(t=>{
     const s=status(t);
@@ -357,7 +358,7 @@ function card(t){
   const s=status(t),p=prog(t),od=overdue(t),on=ui.open===t.id;
   return `<article class="tk ${s==='Closed'?'cl':''} ${od?'od':''}" data-id="${esc(t.id)}">
   <button class="tk-h" data-act="toggle" aria-expanded="${on}">
-    <div class="tk-top"><span class="no">${tno(t)}</span><span class="pill s-${s.split(' ')[0]}">${s}</span>${od?'<span class="pill odp">Overdue</span>':''}<span class="pill p-${esc(t.priority)}">${esc(t.priority)}</span><span style="color:var(--mu)">${esc(coName(t.companyId))}</span></div>
+    <div class="tk-top"><span class="no">${tno(t)}</span><span class="pill s-${s.split(' ')[0]}">${s==='Open'?'Not started':s}</span>${od?'<span class="pill odp">Overdue</span>':''}<span class="pill p-${esc(t.priority)}">${esc(t.priority)}</span><span style="color:var(--mu)">${esc(coName(t.companyId))}</span></div>
     <div class="tk-t">${esc(t.title)}</div>
     <div class="tk-m">${esc(where(t))}</div>
     <div class="bar"><i style="width:${p.p}%"></i></div>
