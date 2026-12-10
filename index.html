@@ -106,7 +106,8 @@ main{padding:18px 0 60px}
 .task input:checked+.tb{background:var(--ok);border-color:var(--ok)}
 .task input:checked+.tb::after{content:"";width:8px;height:14px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg) translate(-1px,-2px)}
 .task input:focus-visible+.tb{outline:2px solid var(--ac);outline-offset:2px}
-.at2{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin:12px 0}.dly{background:light-dark(#fbe9d2,#43331c);border-radius:8px;padding:10px 12px;margin:10px 0;font-size:14px}.dly b{display:block;margin-bottom:2px}
+.nd{display:flex;flex-direction:column;font-size:12px;color:var(--mu)}.nd input{margin-top:2px}
+.at2{display:grid;grid-template-columns:minmax(0,1fr) 11em auto;align-items:end;gap:6px;margin:12px 0}.dly{background:light-dark(#fbe9d2,#43331c);border-radius:8px;padding:10px 12px;margin:10px 0;font-size:14px}.dly b{display:block;margin-bottom:2px}
 .lock{background:var(--soft);border-radius:8px;padding:10px 12px;margin:8px 0;font-size:14px;font-weight:500}
 .task.lk{cursor:default}.task.lk .tb{opacity:.6}
 .task.dn .tx>span{text-decoration:line-through;color:var(--mu)}
@@ -117,7 +118,7 @@ main{padding:18px 0 60px}
 .meta dt{color:var(--mu);font-size:12px}.meta dd{margin:0}
 .acts{display:flex;gap:8px;flex-wrap:wrap}
 .empty{background:var(--pn);border:1px dashed var(--ln);border-radius:12px;padding:28px;text-align:center;color:var(--mu)}
-@media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.fl{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.fl input{grid-column:1/-1}.at{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.at .d{grid-column:1/-1}}
+@media(max-width:600px){.at2{grid-template-columns:minmax(0,1fr) auto}.at2 .a-dr{grid-column:1/-1}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.fl{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.fl input{grid-column:1/-1}.at{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.at .d{grid-column:1/-1}}
 </style>
 <main class="wrap">
   <div id="banner"></div>
@@ -228,6 +229,8 @@ label.f>*{margin-top:3px;color:var(--ink)}
       <label class="f">Assigned to<input id="fAsg" placeholder="Technician or contractor"></label>
       <label class="f">Date opened<input id="fOpen" type="date"></label>
       <label class="f">Target date<input id="fDue" type="date"></label>
+      <label class="f" id="revWrap" hidden>Revised target date<input id="fRev" type="date"></label>
+      <label class="f w" id="revRWrap" hidden>Reason for the new date<input id="fRevR" placeholder="e.g. Tenant changed specification"></label>
       <label class="f w">Notes<textarea id="fNotes"></textarea></label>
     </div>
     <h3 style="margin:18px 0 0">Jobs on this ticket</h3>
@@ -285,7 +288,8 @@ const ui={tab:'tickets',co:'',bl:'',q:'',st:'active',ar:'',open:null,per:'week',
 
 const prog=t=>{const n=t.tasks.length,d=t.tasks.filter(x=>x.done).length;return{n,d,p:n?Math.round(d/n*100):0}};
 const status=t=>{const{n,d}=prog(t);return n&&d===n?'Closed':d?'In progress':'Open'};
-const overdue=t=>status(t)!=='Closed'&&t.due&&t.due<today();
+const tgt=t=>t.revisedDue||t.due||'';
+const overdue=t=>status(t)!=='Closed'&&tgt(t)&&tgt(t)<today();
 const coName=id=>sites.companies.find(c=>c.id===id)?.name||'—';
 const bObj=id=>sites.buildings.find(b=>b.id===id);
 const blName=id=>bObj(id)?.name||'—';
@@ -342,7 +346,7 @@ function renderTickets(){
     if(q){const h=[tno(t),t.title,t.location,t.tenant,t.assignee,t.reportedBy,blName(t.buildingId),coName(t.companyId),...t.tasks.map(x=>x.trade+' '+x.desc)].join(' ').toLowerCase();if(!h.includes(q))return false}
     return true});
   ls.sort((a,b)=>{const ca=status(a)==='Closed',cb=status(b)==='Closed';if(ca!==cb)return ca?1:-1;if(ca)return (b.closed||'').localeCompare(a.closed||'');
-    return (overdue(b)-overdue(a))||(PRI[b.priority]-PRI[a.priority])||(a.due||'9').localeCompare(b.due||'9')});
+    return (overdue(b)-overdue(a))||(PRI[b.priority]-PRI[a.priority])||(tgt(a)||'9').localeCompare(tgt(b)||'9')});
   const L=$('#list');
   if(!sites.buildings.length&&(live||preview)){L.innerHTML=`<div class="empty"><p>Start by adding your companies and buildings.</p><button class="btn" data-go="sites">Set up companies &amp; buildings</button></div>`;return}
   if(!live&&!preview){L.innerHTML='<div class="empty">Loading tickets…</div>';return}
@@ -357,7 +361,7 @@ function card(t){
     <div class="tk-t">${esc(t.title)}</div>
     <div class="tk-m">${esc(where(t))}</div>
     <div class="bar"><i style="width:${p.p}%"></i></div>
-    <div class="tk-pc">${p.d} of ${p.n} jobs done · ${p.p}%${t.due&&s!=='Closed'?' · target '+fmtD(t.due):''}${t.closed?' · closed '+fmtD(t.closed):''}</div>
+    <div class="tk-pc">${p.d} of ${p.n} jobs done · ${p.p}%${tgt(t)&&s!=='Closed'?' · target '+fmtD(tgt(t))+(t.revisedDue?' (revised)':''):''}${t.closed?' · closed '+fmtD(t.closed):''}</div>
   </button>${on?detail(t):''}</article>`;
 }
 function detail(t){
@@ -365,10 +369,10 @@ function detail(t){
   return `<div class="dt">
   ${lk?`<div class="lock">🔒 Closed on ${fmtD(t.closed)} and locked. For more work here, raise a new ticket.</div>`:''}
   ${t.tasks.map(x=>`<label class="task ${x.done?'dn':''} ${lk?'lk':''}"><input type="checkbox" data-act="task" data-k="${esc(x.id)}" ${x.done?'checked':''} ${lk?'disabled':''}><span class="tb"></span><span class="tx"><span><b class="tr">${esc(x.trade)}</b>${esc(x.desc)}</span><small>${[x.by,x.cost?kes(x.cost):'',x.done?'Done '+fmtD(x.doneOn):''].filter(Boolean).map(esc).join(' · ')||'&nbsp;'}</small></span></label>`).join('')}
-  ${(t.delays||[]).length?`<div class="dly"><b>Delay reasons</b>${t.delays.map(d=>`<div>⏱ ${fmtD(d.date)} — ${esc(d.reason)}</div>`).join('')}</div>`:''}
-  ${lk?'':`<div class="at2"><input class="a-dr" placeholder="Reason for delay (e.g. waiting for materials)…" aria-label="Reason for delay"><button class="btn gh sm" data-act="delay">Add reason</button></div>`}
-  <dl class="meta"><div><dt>Company</dt><dd>${esc(coName(t.companyId))}</dd></div><div><dt>Reported by</dt><dd>${esc(t.reportedBy||'—')}</dd></div><div><dt>Assigned to</dt><dd>${esc(t.assignee||'—')}</dd></div><div><dt>Opened</dt><dd>${fmtD(t.opened)}</dd></div><div><dt>Target</dt><dd>${fmtD(t.due)}</dd></div><div><dt>Total cost</dt><dd>${kes(cost)}</dd></div>${t.notes?`<div style="grid-column:1/-1"><dt>Notes</dt><dd>${esc(t.notes)}</dd></div>`:''}</dl>
-  <div class="acts">${lk?'<button class="btn sm" data-act="again">+ New ticket for this area</button>':`<button class="btn gh sm" data-act="edit">Edit details</button>${prog(t).d?'':`<button class="btn gh sm" data-act="del" style="${ui.arm===t.id?'border-color:var(--ac);color:var(--ac)':''}">${ui.arm===t.id?'Tap again to delete':'Delete'}</button>`}`}</div></div>`;
+  ${(t.delays||[]).length?`<div class="dly"><b>Delay reasons</b>${t.delays.map(d=>`<div>⏱ ${fmtD(d.date)} — ${esc(d.reason)}${d.newDate?` <b>→ new target ${fmtD(d.newDate)}</b>`:''}</div>`).join('')}</div>`:''}
+  ${lk?'':`<div class="at2"><input class="a-dr" placeholder="Reason for delay (e.g. waiting for materials)…" aria-label="Reason for delay"><label class="nd">New target date <small>(optional)</small><input class="a-nd" type="date" aria-label="New target date"></label><button class="btn gh sm" data-act="delay">Add reason</button></div>`}
+  <dl class="meta"><div><dt>Company</dt><dd>${esc(coName(t.companyId))}</dd></div><div><dt>Reported by</dt><dd>${esc(t.reportedBy||'—')}</dd></div><div><dt>Assigned to</dt><dd>${esc(t.assignee||'—')}</dd></div><div><dt>Opened</dt><dd>${fmtD(t.opened)}</dd></div><div><dt>Target</dt><dd>${t.revisedDue?`<s style="color:var(--mu)">${fmtD(t.due)}</s> → <b>${fmtD(t.revisedDue)}</b>`:fmtD(t.due)}</dd></div><div><dt>Total cost</dt><dd>${kes(cost)}</dd></div>${t.notes?`<div style="grid-column:1/-1"><dt>Notes</dt><dd>${esc(t.notes)}</dd></div>`:''}</dl>
+  <div class="acts">${lk?'<button class="btn sm" data-act="again">+ New ticket for this area</button>':`<button class="btn gh sm" data-act="edit">Edit details</button>`}</div></div>`;
 }
 function withClose(t){const s=status(t);t.closed=s==='Closed'?t.tasks.map(x=>x.doneOn||today()).sort().pop():null;return t}
 
@@ -385,7 +389,7 @@ function report(){
   const jobs=all.flatMap(t=>t.tasks.filter(x=>x.done&&inR(x.doneOn)).map(x=>({...x,t})));
   const cost=jobs.reduce((a,x)=>a+(+x.cost||0),0);
   const openEnd=all.filter(t=>t.opened&&t.opened<=e&&(!t.closed||t.closed>e));
-  const odEnd=openEnd.filter(t=>t.due&&t.due<e);
+  const odEnd=openEnd.filter(t=>tgt(t)&&tgt(t)<e);
   const avg=closed.length?(closed.reduce((a,t)=>a+days(t.opened,t.closed),0)/closed.length).toFixed(1):'—';
   const bls=sites.buildings.filter(b=>(!ui.co||b.companyId===ui.co)&&(!ui.bl||b.id===ui.bl));
   const byB=bls.map(b=>({b,o:opened.filter(t=>t.buildingId===b.id).length,c:closed.filter(t=>t.buildingId===b.id).length,r:openEnd.filter(t=>t.buildingId===b.id).length,k:jobs.filter(x=>x.t.buildingId===b.id).reduce((a,x)=>a+(+x.cost||0),0)})).filter(r=>r.o||r.c||r.r||r.k);
@@ -411,7 +415,7 @@ function renderReports(){
 }
 function tbl(ls,cl){
   if(!ls.length)return '<p style="color:var(--mu)">None.</p>';
-  return `<table class="stack"><thead><tr><th>Ticket</th><th>Title</th><th>Building · location</th><th>Opened</th><th>${cl?'Closed':'Progress'}</th><th class="n">${cl?'Days':'Target'}</th></tr></thead><tbody>${ls.map(t=>{const p=prog(t);return `<tr><td>${tno(t)}</td><td>${esc(t.title)}${!cl&&(t.delays||[]).length?`<br><small style="color:var(--wa)">Delay: ${esc(t.delays[t.delays.length-1].reason)}</small>`:''}</td><td>${esc(blName(t.buildingId)+' · '+(t.location||''))}</td><td>${fmtD(t.opened)}</td><td>${cl?fmtD(t.closed):p.d+'/'+p.n+' jobs'}</td><td class="n" ${!cl&&overdue(t)?'style="color:var(--ac);font-weight:700"':''}>${cl?days(t.opened,t.closed):fmtD(t.due)}</td></tr>`}).join('')}</tbody></table>`;
+  return `<table class="stack"><thead><tr><th>Ticket</th><th>Title</th><th>Building · location</th><th>Opened</th><th>${cl?'Closed':'Progress'}</th><th class="n">${cl?'Days':'Target'}</th></tr></thead><tbody>${ls.map(t=>{const p=prog(t);return `<tr><td>${tno(t)}</td><td>${esc(t.title)}${!cl&&(t.delays||[]).length?`<br><small style="color:var(--wa)">Delay: ${esc(t.delays[t.delays.length-1].reason)}</small>`:''}</td><td>${esc(blName(t.buildingId)+' · '+(t.location||''))}</td><td>${fmtD(t.opened)}</td><td>${cl?fmtD(t.closed):p.d+'/'+p.n+' jobs'}</td><td class="n" ${!cl&&overdue(t)?'style="color:var(--ac);font-weight:700"':''}>${cl?days(t.opened,t.closed):fmtD(tgt(t))+(t.revisedDue?' (revised)':'')}</td></tr>`}).join('')}</tbody></table>`;
 }
 function reportText(){
   const r=report(),L=[];
@@ -640,7 +644,7 @@ function repTables(){
    {name:'Summary',head:['Measure','Value'],rows:[['Tickets opened',r.opened.length],['Tickets closed',r.closed.length],['Jobs completed',r.jobs.length],['Cost of jobs done (KES)',r.cost],['Tickets open at period end',r.openEnd.length],['Tickets overdue at period end',r.odEnd.length],['Average days to close',r.avg],['New tickets: common areas',r.cm],['New tickets: tenant premises',r.tn],
      ['Incidents logged',o.inc.length],['Incidents open now',o.incOpen.length],['Planned maintenance done',o.ppmDone.length],['Planned maintenance overdue',o.ppmOver.length],['Compliance expired / expiring',o.comp.length],['Active projects',o.proj.filter(p=>p.status!=='Completed').length]]},
    {name:'Tickets closed',head:['Ticket','Title','Company','Building','Location','Opened','Closed','Days','Cost (KES)'],rows:r.closed.map(t=>[tno(t),t.title,coName(t.companyId),blName(t.buildingId),t.location||'',t.opened,t.closed,days(t.opened,t.closed),t.tasks.reduce((a,x)=>a+(+x.cost||0),0)])},
-   {name:'Tickets open',head:['Ticket','Title','Company','Building','Location','Priority','Opened','Target','Jobs done','Overdue','Latest delay reason'],rows:r.openEnd.map(t=>{const p=prog(t),d=(t.delays||[]).slice(-1)[0];return[tno(t),t.title,coName(t.companyId),blName(t.buildingId),t.location||'',t.priority,t.opened,t.due||'',p.d+'/'+p.n,overdue(t)?'YES':'',d?fmtD(d.date)+': '+d.reason:''] })},
+   {name:'Tickets open',head:['Ticket','Title','Company','Building','Location','Priority','Opened','Original target','Revised target','Jobs done','Overdue','Latest delay reason'],rows:r.openEnd.map(t=>{const p=prog(t),d=(t.delays||[]).slice(-1)[0];return[tno(t),t.title,coName(t.companyId),blName(t.buildingId),t.location||'',t.priority,t.opened,t.due||'',t.revisedDue||'',p.d+'/'+p.n,overdue(t)?'YES':'',d?fmtD(d.date)+': '+d.reason:''] })},
    {name:'Jobs by trade',head:['Trade','Jobs completed','Cost (KES)'],rows:r.byT.map(x=>[x.tr,x.n,x.k])},
    {name:'By building',head:['Building','Opened','Closed','Open at end','Cost (KES)'],rows:r.byB.map(x=>[x.b.name,x.o,x.c,x.r,x.k])},
    {name:'Incidents',head:['Date','Type','Company','Building','Location','What happened','Action taken','Status','Cost (KES)'],rows:o.inc.map(x=>[x.date,x.type,coName(x.companyId),blName(x.buildingId),x.location||'',x.desc,x.action||'',x.status||'Open',+x.cost||0])},
@@ -715,7 +719,7 @@ function openForm(t){
   $('#fLoc').value=t?.location||'';$('#fTen').value=t?.tenant||'';$('#fTitle').value=t?.title||'';$('#fPri').value=t?.priority||'Medium';
   $('#fRep').value=t?.reportedBy||'';$('#fAsg').value=t?.assignee||'';$('#fOpen').value=t?.opened||today();$('#fDue').value=t?.due||'';$('#fNotes').value=t?.notes||'';
   $('#fRows').innerHTML=(t?t.tasks:[{},{}]).map(rowHtml).join('');
-  const ed=!!t;$('#addRow').hidden=ed;$('#fOpen').disabled=ed;$('#fDue').disabled=ed;
+  const ed=!!t;$('#addRow').hidden=ed;$('#fOpen').disabled=ed;$('#fDue').disabled=ed;$('#revWrap').hidden=!ed;$('#revRWrap').hidden=!ed;$('#fRev').value=t?.revisedDue||'';$('#fRevR').value='';
   document.querySelectorAll('#fRows input,#fRows select').forEach(i=>i.disabled=ed);document.querySelectorAll('#fRows .x').forEach(b=>b.hidden=ed);
   $('#jobNote').textContent=ed?'Jobs and dates cannot be changed after a ticket is raised. Use “Add reason” for delays, or raise a new ticket for extra work.':'Trade · description · done by · cost (KES)';
   $('#ov').hidden=false;$('#fTitle').focus();
@@ -756,8 +760,8 @@ $('#list').addEventListener('click',e=>{
   if(!canWrite())return;
   if(status(t)==='Closed'){if(act==='again'){openForm();$('#fCo').value=t.companyId;fillBl(t.buildingId);$('#fAt').value=t.areaType||'common';$('#tenWrap').hidden=$('#fAt').value!=='tenant';$('#fLoc').value=t.location||'';$('#fTen').value=t.tenant||''}else toast('This ticket is closed and locked');return}
   if(act==='edit')openForm(t);
-  if(act==='delay'){const i=art.querySelector('.a-dr'),v=i.value.trim();if(!v){i.focus();return}const n=copy(t);n.delays=[...(n.delays||[]),{date:today(),reason:v}];saveTicket(n);toast('Delay reason added');return}
-  if(act==='del'&&prog(t).d){toast('Jobs have started — this ticket cannot be deleted');return}
+  if(act==='delay'){const i=art.querySelector('.a-dr'),v=i.value.trim(),nd=art.querySelector('.a-nd').value;if(!v){i.focus();toast('Write the reason first');return}const n=copy(t);n.delays=[...(n.delays||[]),{date:today(),reason:v,newDate:nd||''}];if(nd)n.revisedDue=nd;saveTicket(n);toast(nd?'Reason and new target date saved':'Delay reason added');return}
+  if(act==='del'){toast('Tickets cannot be deleted');return}
   if(act==='del'){if(ui.arm===t.id){ui.arm=null;ui.open=null;delTicket(t.id);toast(tno(t)+' deleted')}else{ui.arm=t.id;renderTickets()}}
   if(act==='addtask'){const d=art.querySelector('.a-d').value.trim();if(!d){art.querySelector('.a-d').focus();return}
     const n=copy(t);n.tasks.push({id:uid(),trade:art.querySelector('.a-tr').value,desc:d,by:art.querySelector('.a-b').value.trim(),cost:+art.querySelector('.a-c').value||0,done:false,doneOn:null});saveTicket(withClose(n))}
@@ -784,10 +788,12 @@ $('#fm').addEventListener('submit',e=>{
   e.preventDefault();
   const old=ui.edit?tickets.find(x=>x.id===ui.edit):null;
   const rows=old?old.tasks:[...document.querySelectorAll('#fRows .fr')].map(r=>{const o=old?.tasks.find(x=>x.id===r.dataset.k);return{id:o?.id||uid(),trade:r.querySelector('.r-tr').value,desc:r.querySelector('.r-d').value.trim(),by:r.querySelector('.r-b').value.trim(),cost:+r.querySelector('.r-c').value||0,done:o?.done||false,doneOn:o?.doneOn||null}}).filter(x=>x.desc);
-  const err=!$('#fBl').value?'Choose a building.':!$('#fTitle').value.trim()?'Give the ticket a title.':!rows.length?'Add at least one job with a description.':'';
+  const rv=old?$('#fRev').value:'',rvC=old&&rv!==(old.revisedDue||''),rvR=old?$('#fRevR').value.trim():'';
+  const err=rvC&&!rvR?'Give a reason for the new target date.':!$('#fBl').value?'Choose a building.':!$('#fTitle').value.trim()?'Give the ticket a title.':!rows.length?'Add at least one job with a description.':'';
   if(err){$('#fErr').textContent=err;return}
   const t=old?copy(old):{id:uid(),no:Math.max(0,...tickets.map(x=>x.no||0))+1,ref:nextRef($('#fBl').value),created:Date.now()};
   Object.assign(t,{companyId:$('#fCo').value,buildingId:$('#fBl').value,areaType:$('#fAt').value,location:$('#fLoc').value.trim(),tenant:$('#fAt').value==='tenant'?$('#fTen').value.trim():'',title:$('#fTitle').value.trim(),priority:$('#fPri').value,reportedBy:$('#fRep').value.trim(),assignee:$('#fAsg').value.trim(),opened:old?old.opened:($('#fOpen').value||today()),due:old?old.due:($('#fDue').value||''),notes:$('#fNotes').value.trim(),tasks:rows});
+  if(rvC){t.revisedDue=rv;t.delays=[...(t.delays||[]),{date:today(),reason:rvR,newDate:rv}]}
   withClose(t);ui.open=t.id;ui.st=status(t)==='Closed'?'all':ui.st;$('#fSt').value=ui.st;closeForm();ui.tab='tickets';saveTicket(t);toast(old?'Ticket updated':tno(t)+' created');
 });
 
