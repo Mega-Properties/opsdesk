@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#151311">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ops desk">
+<title>Maintenance Tickets</title>
+<meta name="claude:search" content="A repair and maintenance ticketing app for property operations across several companies and buildings. Each ticket covers one area, a common area or a tenant unit, and holds several jobs such as tiling, painting, masonry or roof steelwork that are ticked off one by one; progress fills a bar and the ticket closes itself when every job is done. Weekly and monthly reports summarise tickets opened and closed, jobs done by trade, costs and overdue work. Similar to a helpdesk or work-order system.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a works office's job board — plain, firm, quick to read on site.
+   IDEA: the paper job card pinned on the maintenance board, ticked off line by line.
+   PICTURE: the ticket list itself, each card with its progress rule.
+   COLOUR and TYPE: stone ground, white cards, black ink, brick accent; Schibsted Grotesk.
+   LAYOUT: scope bar, tabs, the board; one column on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--pn:light-dark(#fff,#221f1c);--ink:light-dark(#151311,#ece8e2);--mu:light-dark(#68625b,#9c958c);--ln:light-dark(#d6d1ca,#3a3631);--ac:#c8371e;--ok:light-dark(#2d6a39,#73c283);--wa:light-dark(#a35f00,#e3a447);--soft:light-dark(#f3f1ed,#2a2622)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{font-size:16px;background:var(--pn);border:1px solid var(--ln);border-radius:8px;padding:10px 12px;min-height:44px;width:100%}
+textarea{min-height:70px;resize:vertical}
+option{background:var(--pn);color:var(--ink)}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.btn{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);font-weight:700;cursor:pointer;white-space:nowrap}
+.btn.gh{background:transparent;color:var(--ink);border-color:var(--ln)}
+.btn.ac{background:var(--ac);border-color:var(--ac);color:#fff}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px}
+.wrap{max-width:1100px;margin:0 auto;padding:0 max(4vw,14px)}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--ink);color:var(--bg);padding:18px 0 0}
+header h1{font-size:clamp(24px,5vw,34px);line-height:1.05;margin:0 0 4px;text-wrap:balance}
+header p{margin:0 0 14px;opacity:.75;font-size:14px}
+.scope{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;padding-bottom:14px}
+.scope select{background:#2a2724;color:#ece8e2;border-color:#4a4540}
+.scope select option{background:#fff;color:#151311}
+.chips{display:flex;gap:6px;padding-bottom:12px;overflow-x:auto;scrollbar-width:none}
+.chips button{flex:none;min-height:40px;padding:0 14px;border-radius:99px;border:1px solid #4a4540;background:transparent;color:#ece8e2;font-weight:500;font-size:14px;cursor:pointer;white-space:nowrap}
+.chips button[aria-pressed=true]{background:#ece8e2;color:#151311;border-color:#ece8e2;font-weight:700}
+.tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+.tabs button{flex:1 0 auto;min-height:46px;padding:0 12px;border:0;background:transparent;color:inherit;opacity:.7;font-weight:700;border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap}
+.tabs button[aria-selected=true]{opacity:1;border-color:var(--ac)}
+.banner{margin:14px 0 0;padding:10px 14px;border-radius:8px;background:var(--pn);border:1px dashed var(--wa);font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+@media(max-width:600px){.scope{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.scope .btn{grid-column:1/-1}}
+</style>
+<header>
+  <div class="wrap">
+    <h1>Operations desk</h1>
+    <p>Repairs, incidents, planned maintenance, utilities, compliance and projects</p>
+    <div class="chips" id="chips" aria-label="Choose company"></div>
+    <div class="scope">
+      <select id="sCo" aria-label="Company"></select>
+      <select id="sBl" aria-label="Building"></select>
+      <button class="btn ac" id="newBtn">+ New ticket</button>
+    </div>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="tickets" aria-selected="true">Tickets</button>
+      <button role="tab" data-tab="incidents" aria-selected="false">Incidents</button>
+      <button role="tab" data-tab="ppm" aria-selected="false">Planned maint.</button>
+      <button role="tab" data-tab="utilities" aria-selected="false">Utilities</button>
+      <button role="tab" data-tab="compliance" aria-selected="false">Compliance</button>
+      <button role="tab" data-tab="projects" aria-selected="false">Projects</button>
+      <button role="tab" data-tab="reports" aria-selected="false">Reports</button>
+      <button role="tab" data-tab="sites" aria-selected="false">Buildings</button>
+    </div>
+  </div>
+</header>
+
+<style>
+main{padding:18px 0 60px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.stat{background:var(--pn);border-radius:10px;padding:12px 14px;border:1px solid var(--ln)}
+.stat b{display:block;font-size:clamp(24px,4vw,32px);line-height:1.1}
+.stat span{font-size:13px;color:var(--mu)}
+.stat.al b{color:var(--ac)}
+.fl{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:8px;margin-bottom:14px}
+.tk{background:var(--pn);border:1px solid var(--ln);border-radius:12px;margin-bottom:10px;overflow:hidden}
+.tk.od{border-left:4px solid var(--ac)}
+.tk-h{display:block;width:100%;text-align:left;background:none;border:0;padding:14px 16px;cursor:pointer}
+.tk-top{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px;font-size:13px}
+.no{font-weight:700;color:var(--mu);margin-right:4px}
+.pill{padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700;background:var(--soft);white-space:nowrap}
+.s-Open{background:var(--soft)}.s-In{background:light-dark(#fbe9d2,#43331c);color:var(--wa)}.s-Closed{background:light-dark(#dcefdf,#1f3a24);color:var(--ok)}
+.pill.odp{background:var(--ac);color:#fff}.p-Urgent,.p-High{color:var(--ac)}
+.tk-t{font-weight:700;font-size:18px;line-height:1.25}
+.tk-m{color:var(--mu);font-size:14px;margin-top:2px}
+.bar{height:8px;background:var(--soft);border-radius:99px;margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ink);border-radius:99px;transition:width .35s}
+.tk.cl .bar i{background:var(--ok)}
+.tk-pc{font-size:13px;color:var(--mu);margin-top:4px}
+.dt{border-top:1px solid var(--ln);padding:6px 16px 16px}
+.task{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--ln);cursor:pointer}
+.task input{position:absolute;opacity:0;width:1px;height:1px}
+.tb{flex:none;width:28px;height:28px;border:2px solid var(--ink);border-radius:6px;display:grid;place-items:center;margin-top:1px}
+.task input:checked+.tb{background:var(--ok);border-color:var(--ok)}
+.task input:checked+.tb::after{content:"";width:8px;height:14px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg) translate(-1px,-2px)}
+.task input:focus-visible+.tb{outline:2px solid var(--ac);outline-offset:2px}
+.task.dn .tx>span{text-decoration:line-through;color:var(--mu)}
+.tx small{display:block;color:var(--mu);font-size:13px}
+.tr{font-weight:700;margin-right:6px}
+.at{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto;gap:6px;margin:12px 0}
+.meta{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 16px;font-size:14px;margin:12px 0}
+.meta dt{color:var(--mu);font-size:12px}.meta dd{margin:0}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.empty{background:var(--pn);border:1px dashed var(--ln);border-radius:12px;padding:28px;text-align:center;color:var(--mu)}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.fl{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.fl input{grid-column:1/-1}.at{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.at .d{grid-column:1/-1}}
+</style>
+<main class="wrap">
+  <div id="banner"></div>
+  <section id="vTickets">
+    <div class="stats" id="stats"></div>
+    <div class="fl">
+      <input id="q" type="search" placeholder="Search ticket, location, tenant, job…" aria-label="Search">
+      <select id="fSt" aria-label="Status"><option value="active">Open &amp; in progress</option><option value="all">All tickets</option><option>Open</option><option>In progress</option><option>Closed</option><option value="overdue">Overdue</option></select>
+      <select id="fAr" aria-label="Area"><option value="">All areas</option><option value="common">Common areas</option><option value="tenant">Tenant premises</option></select>
+    </div>
+    <div id="list"></div>
+  </section>
+
+<style>
+.it{background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:14px 16px;margin-bottom:10px}
+.it.bad{border-left:4px solid var(--ac)}.it.warn{border-left:4px solid var(--wa)}
+.it-t{font-weight:700;font-size:17px;line-height:1.3;margin:2px 0}
+.it-b{font-size:14px;margin-top:6px}.it-b span{white-space:nowrap}
+.pill.ok{background:light-dark(#dcefdf,#1f3a24);color:var(--ok)}.pill.warn{background:light-dark(#fbe9d2,#43331c);color:var(--wa)}.pill.bad{background:var(--ac);color:#fff}
+.it .acts{margin-top:10px}
+.mfl{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:8px;margin-bottom:14px}
+.up{color:var(--ac)}.dn{color:var(--ok)}
+.stat small{display:block;font-size:12px;color:var(--mu)}
+</style>
+  <section id="vMod" hidden>
+    <div class="stats" id="mStats"></div>
+    <div class="mfl"><input id="mq" type="search" placeholder="Search…" aria-label="Search"><select id="mSt" aria-label="Filter"></select></div>
+    <div id="mList"></div>
+  </section>
+
+<style>
+.rp-h{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.seg{display:inline-flex;border:1px solid var(--ln);border-radius:8px;overflow:hidden;background:var(--pn)}
+.seg button{min-height:44px;padding:0 16px;border:0;background:none;font-weight:700;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.rp-l{font-weight:700;font-size:20px;flex:1;text-align:center;white-space:nowrap}
+.card{background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:16px;margin-bottom:12px}
+.card h3{margin:0 0 10px;font-size:17px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--ln);text-align:left;vertical-align:top}
+th{font-size:12px;color:var(--mu);font-weight:500}
+td.n,th.n{text-align:right;white-space:nowrap}
+.hb{display:grid;grid-template-columns:7.5em minmax(0,1fr) auto;gap:8px;align-items:center;font-size:14px;margin:6px 0}
+.hb div{height:12px;background:var(--soft);border-radius:4px;overflow:hidden}.hb i{display:block;height:100%;background:var(--ac)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media(max-width:700px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--ln)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mu)}.stack td:empty{display:none}}
+</style>
+  <section id="vReports" hidden>
+    <div class="rp-h">
+      <div class="seg"><button data-per="week" aria-pressed="true">Weekly</button><button data-per="month" aria-pressed="false">Monthly</button></div>
+      <button class="btn gh sm" id="prev" aria-label="Previous period">‹</button>
+      <div class="rp-l" id="rpLabel"></div>
+      <button class="btn gh sm" id="next" aria-label="Next period">›</button>
+      <button class="btn ac sm" id="dlPdf">Download PDF</button>
+      <button class="btn ac sm" id="dlXls">Download Excel</button>
+      <button class="btn gh sm" id="copyRp">Copy text</button>
+    </div>
+    <div id="rp"></div>
+    <textarea id="rpTxt" hidden readonly aria-label="Report text"></textarea>
+  </section>
+
+<style>
+.co{background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:14px;margin-bottom:12px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:6px 0}
+.row.b{padding-left:18px}
+.lab{font-size:12px;color:var(--mu);margin:10px 0 2px}
+</style>
+  <section id="vSites" hidden>
+    <div class="card">
+      <h3>Add a company</h3>
+      <div class="row"><input id="newCo" placeholder="Company name"><button class="btn" id="addCo">Add</button></div>
+    </div>
+    <div id="sites"></div>
+  </section>
+</main>
+
+<style>
+.ov{position:fixed;inset:0;background:rgb(0 0 0/.45);display:grid;place-items:end center;z-index:20;padding:0}
+.sheet{background:var(--bg);width:min(760px,100%);max-height:94vh;overflow:auto;border-radius:16px 16px 0 0;padding:18px max(4vw,16px) 24px}
+@media(min-width:760px){.ov{place-items:center}.sheet{border-radius:16px}}
+.sheet h2{margin:0 0 8px;font-size:24px}
+.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 10px}
+.g2 .w{grid-column:1/-1}
+label.f{display:block;font-size:13px;color:var(--mu);margin-top:8px}
+label.f>*{margin-top:3px;color:var(--ink)}
+.fr{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2fr) minmax(0,1fr) minmax(0,.9fr) 44px;gap:6px;margin:6px 0;align-items:center}
+.fr .x{min-height:44px;border:1px solid var(--ln);background:var(--pn);border-radius:8px;cursor:pointer}
+.foot{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;position:sticky;bottom:-24px;background:var(--bg);padding:10px 0}
+.err{color:var(--ac);font-size:14px;min-height:1em}
+@media(max-width:600px){.g2{grid-template-columns:minmax(0,1fr)}.fr{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;padding-bottom:8px;border-bottom:1px solid var(--ln)}.fr .d{grid-column:1/-1;order:-1}}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:30;font-size:14px;max-width:90vw}
+</style>
+<div class="ov" id="ov" hidden>
+  <form class="sheet" id="fm" novalidate>
+    <h2 id="fmT">New ticket</h2>
+    <div class="g2">
+      <label class="f">Company<select id="fCo"></select></label>
+      <label class="f">Building<select id="fBl"></select></label>
+      <label class="f">Area type<select id="fAt"><option value="common">Common area</option><option value="tenant">Tenant premises</option></select></label>
+      <label class="f">Location<input id="fLoc" placeholder="e.g. Main lobby, Roof, Unit 4B"></label>
+      <label class="f w" id="tenWrap" hidden>Tenant<input id="fTen" placeholder="Tenant name"></label>
+      <label class="f w">Ticket title<input id="fTitle" placeholder="e.g. Lobby refurbishment after water leak"></label>
+      <label class="f">Priority<select id="fPri"><option>Low</option><option selected>Medium</option><option>High</option><option>Urgent</option></select></label>
+      <label class="f">Reported by<input id="fRep" placeholder="Name or tenant"></label>
+      <label class="f">Assigned to<input id="fAsg" placeholder="Technician or contractor"></label>
+      <label class="f">Date opened<input id="fOpen" type="date"></label>
+      <label class="f">Target date<input id="fDue" type="date"></label>
+      <label class="f w">Notes<textarea id="fNotes"></textarea></label>
+    </div>
+    <h3 style="margin:18px 0 0">Jobs on this ticket</h3>
+    <p style="margin:0;font-size:13px;color:var(--mu)">Trade · description · done by · cost (KES)</p>
+    <div id="fRows"></div>
+    <button type="button" class="btn gh sm" id="addRow">+ Add job</button>
+    <div class="err" id="fErr"></div>
+    <div class="foot"><button type="button" class="btn gh" id="fCancel">Cancel</button><button class="btn ac">Save ticket</button></div>
+  </form>
+</div>
+<div class="ov" id="gov" hidden>
+  <form class="sheet" id="gf" novalidate>
+    <h2 id="gfT">New</h2>
+    <div class="g2">
+      <label class="f">Company<select id="gCo"></select></label>
+      <label class="f">Building<select id="gBl"></select></label>
+    </div>
+    <div class="g2" id="gFields"></div>
+    <div class="err" id="gErr"></div>
+    <div class="foot"><button type="button" class="btn gh" id="gCancel">Cancel</button><button class="btn ac">Save</button></div>
+  </form>
+</div>
+<div class="ov" id="pinOv" hidden style="place-items:center">
+  <form class="sheet" id="pinF" style="border-radius:16px;max-width:360px;text-align:center">
+    <h2>Operations desk</h2>
+    <p style="margin:0 0 12px;color:var(--mu)">Enter your team PIN</p>
+    <input id="pinIn" type="password" inputmode="numeric" autocomplete="off" aria-label="PIN" style="text-align:center;font-size:22px;letter-spacing:.3em">
+    <div class="err" id="pinErr"></div>
+    <button class="btn ac" style="width:100%;margin-top:8px">Open</button>
+  </form>
+</div>
+<div id="toast" class="toast" hidden></div>
+
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const today=()=>ymd(new Date());
+const addDays=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return ymd(d)};
+const days=(a,b)=>Math.round((parse(b)-parse(a))/864e5);
+const fmtD=s=>s?parse(s).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'2-digit'}):'—';
+const kes=n=>'KES '+Math.round(+n||0).toLocaleString('en-US');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const copy=o=>JSON.parse(JSON.stringify(o));
+const TRADES=['Tiling','Painting','Masonry','Steel / roof','Plumbing','Electrical','Carpentry','Glazing','Waterproofing','HVAC','Cleaning','Other'];
+const PRI={Low:0,Medium:1,High:2,Urgent:3};
+
+let db=null,live=false,preview=false;
+let sites={companies:[],buildings:[]},tickets=[];
+const ui={tab:'tickets',co:'',bl:'',q:'',st:'active',ar:'',open:null,per:'week',off:0,arm:null,edit:null,mq:'',mf:{},gcol:null,gedit:null};
+
+const prog=t=>{const n=t.tasks.length,d=t.tasks.filter(x=>x.done).length;return{n,d,p:n?Math.round(d/n*100):0}};
+const status=t=>{const{n,d}=prog(t);return n&&d===n?'Closed':d?'In progress':'Open'};
+const overdue=t=>status(t)!=='Closed'&&t.due&&t.due<today();
+const coName=id=>sites.companies.find(c=>c.id===id)?.name||'—';
+const bObj=id=>sites.buildings.find(b=>b.id===id);
+const blName=id=>bObj(id)?.name||'—';
+const tno=t=>'T-'+String(t.no||0).padStart(4,'0');
+const scoped=()=>tickets.filter(t=>(!ui.co||t.companyId===ui.co)&&(!ui.bl||t.buildingId===ui.bl));
+const where=t=>blName(t.buildingId)+' · '+(t.location||'—')+(t.areaType==='tenant'?' · Tenant'+(t.tenant?': '+t.tenant:''):' · Common area');
+
+function toast(m){const e=$('#toast');e.textContent=m;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,3200)}
+function canWrite(){if(live||preview)return true;toast('Still loading your data — try again in a moment');return false}
+
+async function saveTicket(t){
+  t.updated=Date.now();
+  const i=tickets.findIndex(x=>x.id===t.id);if(i<0)tickets.push(t);else tickets[i]=t;render();
+  if(live){try{await call('saveItem','tickets',copy(t))}catch(e){toast('Not saved: '+(e?.message||e))}}
+}
+async function delTicket(id){
+  tickets=tickets.filter(t=>t.id!==id);render();
+  if(live){try{await call('deleteItem','tickets',id)}catch(e){toast('Not deleted: '+(e?.message||e))}}
+}
+async function saveSites(){
+  render();
+  if(live){try{await call('saveItem','settings',Object.assign({id:'sites'},copy(sites)))}catch(e){toast('Not saved: '+(e?.message||e))}}
+}
+
+/* ---------- scope selects ---------- */
+function renderScope(){
+  const co=$('#sCo'),bl=$('#sBl');
+  co.innerHTML='<option value="">All companies</option>'+sites.companies.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+  co.value=sites.companies.some(c=>c.id===ui.co)?ui.co:(ui.co='');
+  const bs=sites.buildings.filter(b=>!ui.co||b.companyId===ui.co);
+  bl.innerHTML='<option value="">All buildings</option>'+bs.map(b=>`<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
+  bl.value=bs.some(b=>b.id===ui.bl)?ui.bl:(ui.bl='');
+  $('#chips').innerHTML=`<button data-co="" aria-pressed="${!ui.co}">All companies</button>`+sites.companies.map(c=>`<button data-co="${esc(c.id)}" aria-pressed="${ui.co===c.id}">${esc(c.name)}</button>`).join('');
+}
+
+/* ---------- tickets ---------- */
+function renderTickets(){
+  const all=scoped(),t0=today(),m0=t0.slice(0,7);
+  const c={o:0,p:0,od:0,cm:0};
+  all.forEach(t=>{const s=status(t);if(s==='Open')c.o++;if(s==='In progress')c.p++;if(overdue(t))c.od++;if(t.closed&&t.closed.startsWith(m0))c.cm++});
+  $('#stats').innerHTML=`<div class="stat"><b>${c.o}</b><span>Open</span></div><div class="stat"><b>${c.p}</b><span>In progress</span></div><div class="stat ${c.od?'al':''}"><b>${c.od}</b><span>Overdue</span></div><div class="stat"><b>${c.cm}</b><span>Closed this month</span></div>`;
+  const q=ui.q.trim().toLowerCase();
+  let ls=all.filter(t=>{
+    const s=status(t);
+    if(ui.st==='active'&&s==='Closed')return false;
+    if(ui.st==='overdue'&&!overdue(t))return false;
+    if(!['active','all','overdue'].includes(ui.st)&&s!==ui.st)return false;
+    if(ui.ar&&t.areaType!==ui.ar)return false;
+    if(q){const h=[tno(t),t.title,t.location,t.tenant,t.assignee,t.reportedBy,blName(t.buildingId),coName(t.companyId),...t.tasks.map(x=>x.trade+' '+x.desc)].join(' ').toLowerCase();if(!h.includes(q))return false}
+    return true});
+  ls.sort((a,b)=>{const ca=status(a)==='Closed',cb=status(b)==='Closed';if(ca!==cb)return ca?1:-1;if(ca)return (b.closed||'').localeCompare(a.closed||'');
+    return (overdue(b)-overdue(a))||(PRI[b.priority]-PRI[a.priority])||(a.due||'9').localeCompare(b.due||'9')});
+  const L=$('#list');
+  if(!sites.buildings.length&&(live||preview)){L.innerHTML=`<div class="empty"><p>Start by adding your companies and buildings.</p><button class="btn" data-go="sites">Set up companies &amp; buildings</button></div>`;return}
+  if(!live&&!preview){L.innerHTML='<div class="empty">Loading tickets…</div>';return}
+  if(!ls.length){L.innerHTML=`<div class="empty">No tickets match. ${all.length?'Try another filter.':'Tap “New ticket” to log the first repair.'}</div>`;return}
+  L.innerHTML=ls.map(card).join('');
+}
+function card(t){
+  const s=status(t),p=prog(t),od=overdue(t),on=ui.open===t.id;
+  return `<article class="tk ${s==='Closed'?'cl':''} ${od?'od':''}" data-id="${esc(t.id)}">
+  <button class="tk-h" data-act="toggle" aria-expanded="${on}">
+    <div class="tk-top"><span class="no">${tno(t)}</span><span class="pill s-${s.split(' ')[0]}">${s}</span>${od?'<span class="pill odp">Overdue</span>':''}<span class="pill p-${esc(t.priority)}">${esc(t.priority)}</span><span style="color:var(--mu)">${esc(coName(t.companyId))}</span></div>
+    <div class="tk-t">${esc(t.title)}</div>
+    <div class="tk-m">${esc(where(t))}</div>
+    <div class="bar"><i style="width:${p.p}%"></i></div>
+    <div class="tk-pc">${p.d} of ${p.n} jobs done · ${p.p}%${t.due&&s!=='Closed'?' · target '+fmtD(t.due):''}${t.closed?' · closed '+fmtD(t.closed):''}</div>
+  </button>${on?detail(t):''}</article>`;
+}
+function detail(t){
+  const cost=t.tasks.reduce((a,x)=>a+(+x.cost||0),0);
+  return `<div class="dt">
+  ${t.tasks.map(x=>`<label class="task ${x.done?'dn':''}"><input type="checkbox" data-act="task" data-k="${esc(x.id)}" ${x.done?'checked':''}><span class="tb"></span><span class="tx"><span><b class="tr">${esc(x.trade)}</b>${esc(x.desc)}</span><small>${[x.by,x.cost?kes(x.cost):'',x.done?'Done '+fmtD(x.doneOn):''].filter(Boolean).map(esc).join(' · ')||'&nbsp;'}</small></span></label>`).join('')}
+  <div class="at"><select class="a-tr" aria-label="Trade">${TRADES.map(o=>`<option>${o}</option>`).join('')}</select><input class="a-d d" placeholder="Add a job…" aria-label="Job description"><input class="a-b" placeholder="Done by" aria-label="Done by"><input class="a-c" type="number" min="0" inputmode="numeric" placeholder="Cost" aria-label="Cost KES"><button class="btn sm" data-act="addtask">Add</button></div>
+  <dl class="meta"><div><dt>Company</dt><dd>${esc(coName(t.companyId))}</dd></div><div><dt>Reported by</dt><dd>${esc(t.reportedBy||'—')}</dd></div><div><dt>Assigned to</dt><dd>${esc(t.assignee||'—')}</dd></div><div><dt>Opened</dt><dd>${fmtD(t.opened)}</dd></div><div><dt>Target</dt><dd>${fmtD(t.due)}</dd></div><div><dt>Total cost</dt><dd>${kes(cost)}</dd></div>${t.notes?`<div style="grid-column:1/-1"><dt>Notes</dt><dd>${esc(t.notes)}</dd></div>`:''}</dl>
+  <div class="acts"><button class="btn gh sm" data-act="edit">Edit ticket</button><button class="btn gh sm" data-act="del" style="${ui.arm===t.id?'border-color:var(--ac);color:var(--ac)':''}">${ui.arm===t.id?'Tap again to delete':'Delete'}</button></div></div>`;
+}
+function withClose(t){const s=status(t);t.closed=s==='Closed'?t.tasks.map(x=>x.doneOn||today()).sort().pop():null;return t}
+
+/* ---------- reports ---------- */
+function range(){
+  const t=parse(today());
+  if(ui.per==='week'){const d=new Date(t);d.setDate(d.getDate()-((d.getDay()+6)%7)+ui.off*7);const s=ymd(d),e=addDays(s,6);return{s,e,label:fmtD(s)+' – '+fmtD(e)}}
+  const d=new Date(t.getFullYear(),t.getMonth()+ui.off,1),e=new Date(d.getFullYear(),d.getMonth()+1,0);
+  return{s:ymd(d),e:ymd(e),label:d.toLocaleDateString('en-GB',{month:'long',year:'numeric'})};
+}
+function report(){
+  const{s,e,label}=range(),inR=x=>x&&x>=s&&x<=e,all=scoped();
+  const opened=all.filter(t=>inR(t.opened)),closed=all.filter(t=>inR(t.closed));
+  const jobs=all.flatMap(t=>t.tasks.filter(x=>x.done&&inR(x.doneOn)).map(x=>({...x,t})));
+  const cost=jobs.reduce((a,x)=>a+(+x.cost||0),0);
+  const openEnd=all.filter(t=>t.opened&&t.opened<=e&&(!t.closed||t.closed>e));
+  const odEnd=openEnd.filter(t=>t.due&&t.due<e);
+  const avg=closed.length?(closed.reduce((a,t)=>a+days(t.opened,t.closed),0)/closed.length).toFixed(1):'—';
+  const bls=sites.buildings.filter(b=>(!ui.co||b.companyId===ui.co)&&(!ui.bl||b.id===ui.bl));
+  const byB=bls.map(b=>({b,o:opened.filter(t=>t.buildingId===b.id).length,c:closed.filter(t=>t.buildingId===b.id).length,r:openEnd.filter(t=>t.buildingId===b.id).length,k:jobs.filter(x=>x.t.buildingId===b.id).reduce((a,x)=>a+(+x.cost||0),0)})).filter(r=>r.o||r.c||r.r||r.k);
+  const byT=TRADES.map(tr=>({tr,n:jobs.filter(x=>x.trade===tr).length,k:jobs.filter(x=>x.trade===tr).reduce((a,x)=>a+(+x.cost||0),0)})).filter(r=>r.n);
+  const mx=Math.max(1,...byT.map(r=>r.n));
+  const cm=opened.filter(t=>t.areaType!=='tenant').length,tn=opened.length-cm;
+  return{s,e,label,opened,closed,jobs,cost,openEnd,odEnd,avg,byB,byT,mx,cm,tn};
+}
+function renderReports(){
+  const r=report();
+  $('#rpLabel').textContent=r.label;
+  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.per===ui.per));
+  const scope=(ui.bl?blName(ui.bl):ui.co?coName(ui.co)+' — all buildings':'All companies & buildings');
+  const oh=opsHtml(r,opsData());
+  $('#rp').innerHTML=`<p style="margin:0 0 10px;color:var(--mu);font-size:14px">${esc(scope)}</p>${oh.top}
+  <h2 style="margin:22px 0 10px;font-size:22px">Repairs &amp; maintenance tickets</h2>
+  <div class="stats"><div class="stat"><b>${r.opened.length}</b><span>Tickets opened</span></div><div class="stat"><b>${r.closed.length}</b><span>Tickets closed</span></div><div class="stat"><b>${r.jobs.length}</b><span>Jobs completed</span></div><div class="stat"><b style="font-size:clamp(18px,3vw,24px)">${kes(r.cost)}</b><span>Cost of jobs done</span></div></div>
+  <div class="stats"><div class="stat"><b>${r.openEnd.length}</b><span>Still open at period end</span></div><div class="stat ${r.odEnd.length?'al':''}"><b>${r.odEnd.length}</b><span>Overdue at period end</span></div><div class="stat"><b>${r.avg}</b><span>Avg days to close</span></div><div class="stat"><b>${r.cm} / ${r.tn}</b><span>New: common / tenant</span></div></div>
+  <div class="two"><div class="card"><h3>Jobs completed by trade</h3>${r.byT.length?r.byT.map(x=>`<div class="hb"><span>${esc(x.tr)}</span><div><i style="width:${x.n/r.mx*100}%"></i></div><span class="n" style="white-space:nowrap">${x.n} · ${kes(x.k)}</span></div>`).join(''):'<p style="color:var(--mu)">No jobs completed in this period.</p>'}</div>
+  <div class="card"><h3>By building</h3>${r.byB.length?`<table class="stack"><thead><tr><th>Building</th><th class="n">Opened</th><th class="n">Closed</th><th class="n">Open at end</th><th class="n">Cost</th></tr></thead><tbody>${r.byB.map(x=>`<tr><td>${esc(x.b.name)}</td><td class="n">${x.o}</td><td class="n">${x.c}</td><td class="n">${x.r}</td><td class="n">${kes(x.k)}</td></tr>`).join('')}</tbody></table>`:'<p style="color:var(--mu)">No activity in this period.</p>'}</div></div>
+  <div class="card"><h3>Closed this period (${r.closed.length})</h3>${tbl(r.closed,true)}</div>
+  <div class="card"><h3>Open at period end (${r.openEnd.length})</h3>${tbl(r.openEnd,false)}</div>${oh.rest}`;
+}
+function tbl(ls,cl){
+  if(!ls.length)return '<p style="color:var(--mu)">None.</p>';
+  return `<table class="stack"><thead><tr><th>Ticket</th><th>Title</th><th>Building · location</th><th>Opened</th><th>${cl?'Closed':'Progress'}</th><th class="n">${cl?'Days':'Target'}</th></tr></thead><tbody>${ls.map(t=>{const p=prog(t);return `<tr><td>${tno(t)}</td><td>${esc(t.title)}</td><td>${esc(blName(t.buildingId)+' · '+(t.location||''))}</td><td>${fmtD(t.opened)}</td><td>${cl?fmtD(t.closed):p.d+'/'+p.n+' jobs'}</td><td class="n" ${!cl&&overdue(t)?'style="color:var(--ac);font-weight:700"':''}>${cl?days(t.opened,t.closed):fmtD(t.due)}</td></tr>`}).join('')}</tbody></table>`;
+}
+function reportText(){
+  const r=report(),L=[];
+  const o=opsData(),fl=[];
+  if(r.odEnd.length)fl.push(r.odEnd.length+' repair ticket(s) overdue');if(o.incOpen.length)fl.push(o.incOpen.length+' incident(s) open');if(o.ppmOver.length)fl.push(o.ppmOver.length+' planned maintenance item(s) overdue');
+  const ex=o.comp.filter(c=>c.expiry&&c.expiry<today()).length;if(ex)fl.push(ex+' compliance item(s) expired');const pb=o.proj.filter(p=>projSt(p)[1]==='bad').length;if(pb)fl.push(pb+' project(s) late or over budget');
+  L.push(`OPERATIONS REPORT — ${ui.per==='week'?'Weekly':'Monthly'}: ${r.label}`,`Scope: ${ui.bl?blName(ui.bl):ui.co?coName(ui.co):'All companies & buildings'}`,'','NEEDS ATTENTION',...(fl.length?fl.map(f=>'- '+f):['- Nothing overdue or expired']),'','REPAIRS & MAINTENANCE TICKETS',
+  `Tickets opened: ${r.opened.length} (common ${r.cm}, tenant ${r.tn})`,`Tickets closed: ${r.closed.length}`,`Jobs completed: ${r.jobs.length}`,`Cost of jobs done: ${kes(r.cost)}`,`Still open at period end: ${r.openEnd.length}`,`Overdue at period end: ${r.odEnd.length}`,`Average days to close: ${r.avg}`,'','JOBS BY TRADE');
+  r.byT.forEach(x=>L.push(`- ${x.tr}: ${x.n} (${kes(x.k)})`));
+  L.push('','BY BUILDING (opened / closed / open at end / cost)');
+  r.byB.forEach(x=>L.push(`- ${x.b.name}: ${x.o} / ${x.c} / ${x.r} / ${kes(x.k)}`));
+  L.push('','CLOSED');r.closed.forEach(t=>L.push(`- ${tno(t)} ${t.title} — ${blName(t.buildingId)}, ${t.location||''} (${days(t.opened,t.closed)} days)`));
+  L.push('','OPEN');r.openEnd.forEach(t=>{const p=prog(t);L.push(`- ${tno(t)} ${t.title} — ${blName(t.buildingId)}, ${t.location||''} — ${p.d}/${p.n} jobs${overdue(t)?' — OVERDUE':''}`)});
+  opsText(o,L);
+  return L.join('\n');
+}
+
+/* ---------- sites ---------- */
+function renderSites(){
+  const used=id=>[tickets,...COLS.map(c=>data[c])].some(L=>L.some(t=>t.buildingId===id||t.companyId===id));
+  $('#sites').innerHTML=sites.companies.length?sites.companies.map(c=>{const bs=sites.buildings.filter(b=>b.companyId===c.id);return `<div class="co" data-co="${esc(c.id)}">
+   <div class="lab">Company</div><div class="row"><input data-ren="co" data-k="${esc(c.id)}" value="${esc(c.name)}" aria-label="Company name"><button class="btn gh sm" data-rm="co" data-k="${esc(c.id)}" ${used(c.id)||bs.length?'disabled title="Has buildings or tickets"':''}>Remove</button></div>
+   <div class="lab">Buildings (${bs.length})</div>
+   ${bs.map(b=>`<div class="row b"><input data-ren="bl" data-k="${esc(b.id)}" value="${esc(b.name)}" aria-label="Building name"><button class="btn gh sm" data-rm="bl" data-k="${esc(b.id)}" ${used(b.id)?'disabled title="Has tickets"':''}>Remove</button></div>`).join('')}
+   <div class="row b"><input class="nb" placeholder="New building name"><button class="btn sm" data-addbl="${esc(c.id)}">Add building</button></div></div>`}).join(''):'<div class="empty">No companies yet. Add your first one above.</div>';
+}
+
+/* ---------- operations modules ---------- */
+const COLS=['incidents','ppm','utilities','compliance','projects'];
+const data={incidents:[],ppm:[],utilities:[],compliance:[],projects:[]};
+const M={
+ incidents:{name:'incident',add:'+ Log incident',filt:[['open','Open'],['all','All'],['Resolved','Resolved']],fields:[
+  {k:'date',l:'Date',t:'date',req:1,def:()=>today()},
+  {k:'type',l:'Type',t:'select',o:['Water leak','Power outage','Lift breakdown','Generator failure','Security / break-in','Fire / alarm','Flooding','Accident / injury','Other']},
+  {k:'location',l:'Location',t:'text',ph:'e.g. Basement, Unit 4B'},
+  {k:'status',l:'Status',t:'select',o:['Open','Resolved']},
+  {k:'desc',l:'What happened',t:'textarea',req:1,w:1},
+  {k:'action',l:'Action taken',t:'textarea',w:1},
+  {k:'resolvedOn',l:'Resolved on',t:'date'},{k:'cost',l:'Cost (KES)',t:'number'}]},
+ ppm:{name:'schedule',add:'+ Add schedule',filt:[['all','All'],['due','Overdue & due soon']],fields:[
+  {k:'item',l:'Item / equipment',t:'text',req:1,w:1,ph:'e.g. Generator full service'},
+  {k:'category',l:'Category',t:'select',o:['Generator','Lifts','Water pumps / tanks','Fire equipment','Borehole','Roof & gutters','Electrical','HVAC','Pest control','Septic / drainage','CCTV / access','Other']},
+  {k:'freq',l:'Frequency',t:'select',o:['Weekly','Monthly','Quarterly','Half-yearly','Yearly']},
+  {k:'lastDone',l:'Last done',t:'date'},{k:'vendor',l:'Done by / vendor',t:'text'},
+  {k:'cost',l:'Cost per service (KES)',t:'number'},{k:'notes',l:'Notes',t:'textarea',w:1}]},
+ utilities:{name:'bill',add:'+ Add bill',filt:[['all','All utilities'],['KPLC electricity','KPLC electricity'],['Water','Water'],['Generator diesel','Generator diesel'],['Solar generation','Solar generation']],fields:[
+  {k:'month',l:'Month',t:'month',req:1,def:()=>today().slice(0,7)},
+  {k:'utility',l:'Utility',t:'select',o:['KPLC electricity','Water','Generator diesel','Solar generation','Garbage collection']},
+  {k:'units',l:'Units (kWh / m³ / litres)',t:'number'},{k:'amount',l:'Amount (KES)',t:'number'},{k:'notes',l:'Notes',t:'text',w:1}]},
+ compliance:{name:'compliance item',add:'+ Add item',filt:[['all','All'],['due','Expired & expiring']],fields:[
+  {k:'item',l:'Item',t:'select',o:['Fire equipment service','Fire safety certificate','Lift inspection certificate','Building insurance','Single business permit','NEMA licence','Public health certificate','DOSHS workplace registration','Water tank cleaning certificate','Other']},
+  {k:'ref',l:'Certificate / policy no.',t:'text'},{k:'provider',l:'Issued by',t:'text'},
+  {k:'issued',l:'Issued',t:'date'},{k:'expiry',l:'Expiry',t:'date',req:1},
+  {k:'cost',l:'Cost (KES)',t:'number'},{k:'notes',l:'Notes',t:'textarea',w:1}]},
+ projects:{name:'project',add:'+ New project',filt:[['active','Active'],['all','All'],['Completed','Completed']],fields:[
+  {k:'name',l:'Project name',t:'text',req:1,w:1,ph:'e.g. Repaint Mega Plaza exterior'},
+  {k:'status',l:'Status',t:'select',o:['Planned','In progress','On hold','Completed']},
+  {k:'contractor',l:'Contractor',t:'text'},{k:'start',l:'Start',t:'date'},{k:'target',l:'Target finish',t:'date'},
+  {k:'budget',l:'Budget (KES)',t:'number'},{k:'spent',l:'Spent so far (KES)',t:'number'},
+  {k:'progress',l:'Progress %',t:'number'},{k:'notes',l:'Latest update',t:'textarea',w:1}]}
+};
+const FREQ={Weekly:[0,7],Monthly:[1,0],Quarterly:[3,0],'Half-yearly':[6,0],Yearly:[12,0]};
+const inScope=x=>(!ui.co||x.companyId===ui.co)&&(!ui.bl||x.buildingId===ui.bl);
+const sc=c=>data[c].filter(inScope);
+function nextDue(p){if(!p.lastDone)return null;const d=parse(p.lastDone),[m,dd]=FREQ[p.freq]||[1,0];d.setMonth(d.getMonth()+m);d.setDate(d.getDate()+dd);return ymd(d)}
+function ppmSt(p){const n=nextDue(p);if(!n)return['Never done','bad'];const g=days(today(),n);return g<0?['Overdue '+(-g)+' days','bad']:g<=14?['Due in '+g+' days','warn']:['Next '+fmtD(n),'ok']}
+function compSt(c,ref=today()){if(!c.expiry)return['No expiry','warn'];const g=days(ref,c.expiry);return g<0?['Expired '+(-g)+' days ago','bad']:g<=60?['Expires in '+g+' days','warn']:['Valid','ok']}
+function projSt(p){if(p.status==='Completed')return['Completed','ok'];if(p.target&&p.target<today())return['Late','bad'];if(+p.budget&&+p.spent>+p.budget)return['Over budget','bad'];return[p.status||'Planned',p.status==='On hold'?'warn':'']}
+const prevMonth=m=>{const[y,mo]=m.split('-').map(Number),d=new Date(y,mo-2,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)};
+const mLabel=m=>m?new Date(+m.slice(0,4),+m.slice(5,7)-1,1).toLocaleDateString('en-GB',{month:'short',year:'numeric'}):'—';
+const pct=(a,b)=>b?Math.round((a-b)/b*100):null;
+const chg=v=>v==null?'—':`<span class="${v>0?'up':'dn'}">${v>0?'▲':'▼'} ${Math.abs(v)}%</span>`;
+
+async function saveItem(col,x){
+  x.updated=Date.now();const L=data[col],i=L.findIndex(y=>y.id===x.id);if(i<0)L.push(x);else L[i]=x;render();
+  if(live){try{await call('saveItem',col,copy(x))}catch(e){toast('Not saved: '+(e?.message||e))}}
+}
+async function delItem(col,id){
+  data[col]=data[col].filter(x=>x.id!==id);render();
+  if(live){try{await call('deleteItem',col,id)}catch(e){toast('Not deleted: '+(e?.message||e))}}
+}
+function acts(col,x,quick){return `<div class="acts">${quick||''}<button class="btn gh sm" data-act="edit">Edit</button><button class="btn gh sm" data-act="del" style="${ui.arm===x.id?'border-color:var(--ac);color:var(--ac)':''}">${ui.arm===x.id?'Tap again to delete':'Delete'}</button></div>`}
+function itm(col,x,cls,pills,title,meta,body,quick){
+  return `<article class="it ${cls}" data-col="${col}" data-id="${esc(x.id)}"><div class="tk-top">${pills.map(([t,c])=>`<span class="pill ${c||''}">${esc(t)}</span>`).join('')}<span style="color:var(--mu)">${esc(coName(x.companyId))}</span></div><div class="it-t">${esc(title)}</div><div class="tk-m">${esc(meta)}</div>${body?`<div class="it-b">${body}</div>`:''}${acts(col,x,quick)}</article>`}
+const stat=(v,l,al,small)=>`<div class="stat ${al?'al':''}"><b ${String(v).length>7?'style="font-size:clamp(17px,3vw,22px)"':''}>${v}</b><span>${l}</span>${small?`<small>${small}</small>`:''}</div>`;
+const sep=' · ';
+
+function renderMod(){
+  const col=ui.tab,m=M[col],all=sc(col),q=ui.mq.trim().toLowerCase(),f=ui.mf[col]||m.filt[0][0],t0=today(),m0=t0.slice(0,7);
+  $('#mSt').innerHTML=m.filt.map(([v,l])=>`<option value="${esc(v)}" ${v===f?'selected':''}>${esc(l)}</option>`).join('');
+  $('#mq').placeholder='Search '+m.name+'s…';
+  const hit=x=>!q||JSON.stringify(x).toLowerCase().includes(q)||blName(x.buildingId).toLowerCase().includes(q);
+  let ls=all.filter(hit),S='',H='';
+  if(col==='incidents'){
+    const open=all.filter(x=>x.status!=='Resolved'),mo=all.filter(x=>(x.date||'').startsWith(m0));
+    S=stat(open.length,'Open',open.length)+stat(mo.length,'Logged this month')+stat(all.filter(x=>(x.resolvedOn||'').startsWith(m0)).length,'Resolved this month')+stat(kes(mo.reduce((a,x)=>a+(+x.cost||0),0)),'Cost this month');
+    if(f==='open')ls=ls.filter(x=>x.status!=='Resolved');else if(f==='Resolved')ls=ls.filter(x=>x.status==='Resolved');
+    ls.sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+    H=ls.map(x=>{const op=x.status!=='Resolved';return itm(col,x,op?'bad':'',[[x.type||'Incident',''],[op?'Open':'Resolved',op?'bad':'ok']],x.desc,blName(x.buildingId)+(x.location?sep+x.location:'')+sep+fmtD(x.date),
+      [x.action?'<b>Action:</b> '+esc(x.action):'',x.resolvedOn?'<span>Resolved '+fmtD(x.resolvedOn)+'</span>':'',+x.cost?'<span>'+kes(x.cost)+'</span>':''].filter(Boolean).join(sep),op?'<button class="btn sm" data-act="resolve">Mark resolved</button>':'')}).join('');
+  }else if(col==='ppm'){
+    const st=all.map(p=>[p,ppmSt(p)]),over=st.filter(([,s])=>s[1]==='bad').length,soon=st.filter(([,s])=>s[1]==='warn').length;
+    const done=all.flatMap(p=>(p.history||[]).filter(h=>(h.date||'').startsWith(m0))).length;
+    S=stat(over,'Overdue',over)+stat(soon,'Due in 14 days')+stat(done,'Done this month')+stat(all.length,'Schedules');
+    if(f==='due')ls=ls.filter(p=>ppmSt(p)[1]!=='ok');
+    ls.sort((a,b)=>(nextDue(a)||'0').localeCompare(nextDue(b)||'0'));
+    H=ls.map(p=>{const s=ppmSt(p);return itm(col,p,s[1],[[s[0],s[1]],[p.freq||'',''],[p.category||'','']],p.item,blName(p.buildingId),
+      ['<span>Last done '+fmtD(p.lastDone)+'</span>','<span>Next due '+fmtD(nextDue(p))+'</span>',p.vendor?esc(p.vendor):'',+p.cost?'<span>'+kes(p.cost)+'</span>':''].filter(Boolean).join(sep),'<button class="btn sm" data-act="done">Mark done today</button>')}).join('');
+  }else if(col==='utilities'){
+    const months=[...new Set(all.map(x=>x.month))].sort(),lm=months.pop()||m0,pm=prevMonth(lm);
+    const tot=(u,mm)=>all.filter(x=>x.utility===u&&x.month===mm).reduce((a,x)=>a+(+x.amount||0),0);
+    S=['KPLC electricity','Water','Generator diesel'].map(u=>stat(kes(tot(u,lm)),u.replace(' electricity','')+' · '+mLabel(lm),0,chg(pct(tot(u,lm),tot(u,pm)))+' vs '+mLabel(pm))).join('')+stat(kes(all.filter(x=>x.month===lm&&x.utility!=='Solar generation').reduce((a,x)=>a+(+x.amount||0),0)),'All bills · '+mLabel(lm));
+    if(f!=='all')ls=ls.filter(x=>x.utility===f);
+    ls.sort((a,b)=>b.month.localeCompare(a.month)||blName(a.buildingId).localeCompare(blName(b.buildingId)));
+    H=ls.length?`<div class="card"><table class="stack"><thead><tr><th>Month</th><th>Building</th><th>Utility</th><th class="n">Units</th><th class="n">Amount</th><th class="n">vs last month</th><th></th></tr></thead><tbody>${ls.slice(0,200).map(x=>{const p=data.utilities.find(y=>y.buildingId===x.buildingId&&y.utility===x.utility&&y.month===prevMonth(x.month));
+      return `<tr data-col="utilities" data-id="${esc(x.id)}"><td>${mLabel(x.month)}</td><td>${esc(blName(x.buildingId))}</td><td>${esc(x.utility)}</td><td class="n">${(+x.units||0).toLocaleString('en-US')}</td><td class="n">${kes(x.amount)}</td><td class="n">${p?chg(pct(+x.amount,+p.amount)):'—'}</td><td><button class="btn gh sm" data-act="edit">Edit</button> <button class="btn gh sm" data-act="del">${ui.arm===x.id?'Confirm':'Delete'}</button></td></tr>`}).join('')}</tbody></table></div>`:'';
+  }else if(col==='compliance'){
+    const st=all.map(c=>compSt(c)[1]);
+    S=stat(all.filter(c=>c.expiry&&c.expiry<t0).length,'Expired',all.some(c=>c.expiry&&c.expiry<t0))+stat(st.filter(s=>s==='warn').length,'Expiring in 60 days')+stat(st.filter(s=>s==='ok').length,'Valid')+stat(all.length,'Items tracked');
+    if(f==='due')ls=ls.filter(c=>compSt(c)[1]!=='ok');
+    ls.sort((a,b)=>(a.expiry||'').localeCompare(b.expiry||''));
+    H=ls.map(c=>{const s=compSt(c);return itm(col,c,s[1],[[s[0],s[1]]],c.item,blName(c.buildingId),
+      [c.ref?'<span>No. '+esc(c.ref)+'</span>':'',c.provider?esc(c.provider):'','<span>Expiry '+fmtD(c.expiry)+'</span>',+c.cost?'<span>'+kes(c.cost)+'</span>':''].filter(Boolean).join(sep),'<button class="btn sm" data-act="edit">Renew</button>')}).join('');
+  }else if(col==='projects'){
+    const act=all.filter(p=>p.status!=='Completed'),bud=act.reduce((a,p)=>a+(+p.budget||0),0),sp=act.reduce((a,p)=>a+(+p.spent||0),0);
+    S=stat(act.length,'Active projects')+stat(all.filter(p=>projSt(p)[1]==='bad').length,'Late or over budget',all.some(p=>projSt(p)[1]==='bad'))+stat(kes(bud),'Budget (active)')+stat(kes(sp),'Spent (active)',0,bud?Math.round(sp/bud*100)+'% of budget':'');
+    if(f==='active')ls=ls.filter(p=>p.status!=='Completed');else if(f==='Completed')ls=ls.filter(p=>p.status==='Completed');
+    ls.sort((a,b)=>(a.target||'9').localeCompare(b.target||'9'));
+    H=ls.map(p=>{const s=projSt(p),pr=Math.max(0,Math.min(100,+p.progress||0));return itm(col,p,s[1]==='bad'?'bad':'',[[s[0],s[1]],[pr+'% done','']],p.name,blName(p.buildingId)+(p.contractor?sep+p.contractor:''),
+      `<div class="bar"><i style="width:${pr}%"></i></div><div style="margin-top:6px">${['<span>Budget '+kes(p.budget)+'</span>','<span>Spent '+kes(p.spent)+'</span>','<span>Target '+fmtD(p.target)+'</span>'].join(sep)}</div>${p.notes?'<div style="color:var(--mu)">'+esc(p.notes)+'</div>':''}`,
+      p.status!=='Completed'?'<button class="btn sm" data-act="prog">+10%</button>':'')}).join('');
+  }
+  $('#mStats').innerHTML=S;
+  $('#mList').innerHTML=!live&&!preview?'<div class="empty">Loading…</div>':H||`<div class="empty">Nothing here yet. Tap “${esc(m.add.slice(2))}” to add one.</div>`;
+}
+
+/* generic form */
+function fillGBl(sel){const bs=sites.buildings.filter(b=>b.companyId===$('#gCo').value);$('#gBl').innerHTML=bs.map(b=>`<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')||'<option value="">No buildings</option>';if(sel)$('#gBl').value=sel}
+function openG(col,x){
+  if(!sites.buildings.length){ui.tab='sites';render();toast('Add a company and building first');return}
+  ui.gcol=col;ui.gedit=x?x.id:null;const m=M[col];
+  $('#gfT').textContent=(x?'Edit ':'New ')+m.name;$('#gErr').textContent='';
+  $('#gCo').innerHTML=sites.companies.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+  const b0=x?bObj(x.buildingId):bObj(ui.bl)||sites.buildings.find(b=>!ui.co||b.companyId===ui.co);
+  $('#gCo').value=x?x.companyId:(b0?.companyId||sites.companies[0].id);fillGBl(x?x.buildingId:b0?.id);
+  $('#gFields').innerHTML=m.fields.map(f=>{const v=x?(x[f.k]??''):(f.def?f.def():'');const id='g_'+f.k,ph=f.ph?` placeholder="${esc(f.ph)}"`:'';
+    const inp=f.t==='select'?`<select id="${id}">${f.o.map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}</select>`:f.t==='textarea'?`<textarea id="${id}"${ph}>${esc(v)}</textarea>`:`<input id="${id}" type="${f.t}" value="${esc(v)}"${f.t==='number'?' min="0" inputmode="numeric"':''}${ph}>`;
+    return `<label class="f ${f.w?'w':''}">${esc(f.l)}${inp}</label>`}).join('');
+  $('#gov').hidden=false;
+}
+function closeG(){$('#gov').hidden=true;ui.gedit=null}
+$('#gCo').addEventListener('change',()=>fillGBl());
+$('#gCancel').addEventListener('click',closeG);
+$('#gov').addEventListener('click',e=>{if(e.target.id==='gov')closeG()});
+$('#gf').addEventListener('submit',e=>{
+  e.preventDefault();const col=ui.gcol,m=M[col],old=ui.gedit?data[col].find(x=>x.id===ui.gedit):null;
+  const x=old?copy(old):{id:uid(),created:Date.now()};x.companyId=$('#gCo').value;x.buildingId=$('#gBl').value;
+  for(const f of m.fields){const v=$('#g_'+f.k).value;x[f.k]=f.t==='number'?(v===''?'':+v):v.trim()}
+  const miss=m.fields.find(f=>f.req&&!x[f.k]);
+  if(!x.buildingId||miss){$('#gErr').textContent=!x.buildingId?'Choose a building.':miss.l+' is required.';return}
+  if(col==='incidents'&&x.status==='Resolved'&&!x.resolvedOn)x.resolvedOn=today();
+  if(col==='incidents'&&x.status!=='Resolved')x.resolvedOn='';
+  if(col==='projects'){x.progress=Math.max(0,Math.min(100,+x.progress||0));if(x.status==='Completed'){x.progress=100;x.completedOn=x.completedOn||today()}else x.completedOn=''}
+  if(col==='ppm'){x.history=x.history||[];if(x.lastDone&&!x.history.some(h=>h.date===x.lastDone))x.history.push({date:x.lastDone,by:x.vendor||'',cost:+x.cost||0})}
+  closeG();saveItem(col,x);toast(old?'Saved':'Added');
+});
+$('#mq').addEventListener('input',e=>{ui.mq=e.target.value;renderMod()});
+$('#mSt').addEventListener('change',e=>{ui.mf[ui.tab]=e.target.value;renderMod()});
+$('#mList').addEventListener('click',e=>{
+  const a=e.target.closest('[data-act]');if(!a)return;const r=a.closest('[data-id]'),col=r.dataset.col,x=data[col].find(y=>y.id===r.dataset.id);if(!x||!canWrite())return;
+  const act=a.dataset.act,n=copy(x);
+  if(act==='edit')return openG(col,x);
+  if(act==='del'){if(ui.arm===x.id){ui.arm=null;delItem(col,x.id);toast('Deleted')}else{ui.arm=x.id;renderMod()}return}
+  if(act==='resolve'){n.status='Resolved';n.resolvedOn=today();saveItem(col,n);toast('Incident resolved')}
+  if(act==='done'){n.lastDone=today();n.history=[...(n.history||[]).filter(h=>h.date!==today()),{date:today(),by:n.vendor||'',cost:+n.cost||0}];saveItem(col,n);toast('Done — next due '+fmtD(nextDue(n)))}
+  if(act==='prog'){n.progress=Math.min(100,(+n.progress||0)+10);if(n.status==='Planned')n.status='In progress';saveItem(col,n)}
+});
+
+/* ---------- ops report sections ---------- */
+function opsData(){
+  const{s,e}=range(),inR=x=>x&&x>=s&&x<=e,t0=today();
+  const inc=sc('incidents').filter(x=>inR(x.date)),incOpen=sc('incidents').filter(x=>x.status!=='Resolved');
+  const ppm=sc('ppm'),ppmDone=ppm.flatMap(p=>(p.history||[]).filter(h=>inR(h.date)).map(h=>({p,h}))),ppmOver=ppm.filter(p=>ppmSt(p)[1]==='bad'),ppmSoon=ppm.filter(p=>ppmSt(p)[1]==='warn');
+  const U=sc('utilities'),em=e.slice(0,7),um=[...new Set(U.map(x=>x.month))].filter(m=>m<=em).sort().pop()||em,pm=prevMonth(um);
+  const utils=[...new Set(U.map(x=>x.utility))].map(u=>{const a=U.filter(x=>x.utility===u&&x.month===um),b=U.filter(x=>x.utility===u&&x.month===pm),sum=(L,k)=>L.reduce((t,x)=>t+(+x[k]||0),0);return{u,amt:sum(a,'amount'),un:sum(a,'units'),pa:sum(b,'amount')}}).filter(r=>r.amt||r.pa);
+  const comp=sc('compliance').filter(c=>compSt(c)[1]!=='ok').sort((a,b)=>(a.expiry||'').localeCompare(b.expiry||''));
+  const proj=sc('projects').filter(p=>p.status!=='Completed'||inR(p.completedOn));
+  return{inc,incOpen,ppmDone,ppmOver,ppmSoon,um,pm,utils,comp,proj};
+}
+function opsHtml(r,o){
+  const flags=[];
+  if(r.odEnd.length)flags.push(r.odEnd.length+' repair ticket(s) overdue');
+  if(o.incOpen.length)flags.push(o.incOpen.length+' incident(s) still open');
+  if(o.ppmOver.length)flags.push(o.ppmOver.length+' planned maintenance item(s) overdue');
+  const ex=o.comp.filter(c=>c.expiry&&c.expiry<today()).length;if(ex)flags.push(ex+' compliance item(s) expired');
+  const pb=o.proj.filter(p=>projSt(p)[1]==='bad').length;if(pb)flags.push(pb+' project(s) late or over budget');
+  const none='<p style="color:var(--mu)">None.</p>';
+  const T=(h,rows)=>rows.length?`<table class="stack"><thead><tr>${h.map(x=>`<th${x[1]?' class="n"':''}>${x[0]}</th>`).join('')}</tr></thead><tbody>${rows.map(rw=>'<tr>'+rw.map((c,i)=>`<td${h[i][1]?' class="n"':''}>${c}</td>`).join('')+'</tr>').join('')}</tbody></table>`:none;
+  return {top:`<div class="card" style="border-left:4px solid var(--ac)"><h3>Needs attention</h3>${flags.length?'<ul style="margin:0;padding-left:20px">'+flags.map(f=>'<li>'+esc(f)+'</li>').join('')+'</ul>':'<p style="margin:0;color:var(--ok)">Nothing overdue or expired.</p>'}</div>`,
+  rest:`<h2 style="margin:22px 0 10px;font-size:22px">Incidents</h2><div class="card">${T([['Date'],['Type'],['Building'],['What happened'],['Status']],o.inc.map(x=>[fmtD(x.date),esc(x.type),esc(blName(x.buildingId)),esc(x.desc),x.status==='Resolved'?'Resolved':'<b style="color:var(--ac)">Open</b>']))}</div>
+  <h2 style="margin:22px 0 10px;font-size:22px">Planned maintenance</h2><div class="two"><div class="card"><h3>Done this period (${o.ppmDone.length})</h3>${T([['Date'],['Item'],['Building'],['Cost',1]],o.ppmDone.map(({p,h})=>[fmtD(h.date),esc(p.item),esc(blName(p.buildingId)),kes(h.cost)]))}</div>
+  <div class="card"><h3>Overdue now (${o.ppmOver.length})</h3>${T([['Item'],['Building'],['Status']],o.ppmOver.map(p=>[esc(p.item),esc(blName(p.buildingId)),esc(ppmSt(p)[0])]))}</div></div>
+  <h2 style="margin:22px 0 10px;font-size:22px">Utilities — ${mLabel(o.um)}</h2><div class="card">${T([['Utility'],['Units',1],['Amount',1],['Last month',1],['Change',1]],o.utils.map(u=>[esc(u.u),u.un.toLocaleString('en-US'),kes(u.amt),kes(u.pa),chg(pct(u.amt,u.pa))]))}</div>
+  <h2 style="margin:22px 0 10px;font-size:22px">Compliance — expired or expiring</h2><div class="card">${T([['Item'],['Building'],['Expiry'],['Status']],o.comp.map(c=>[esc(c.item),esc(blName(c.buildingId)),fmtD(c.expiry),esc(compSt(c)[0])]))}</div>
+  <h2 style="margin:22px 0 10px;font-size:22px">Projects</h2><div class="card">${T([['Project'],['Building'],['Progress',1],['Budget',1],['Spent',1],['Status']],o.proj.map(p=>[esc(p.name),esc(blName(p.buildingId)),(+p.progress||0)+'%',kes(p.budget),kes(p.spent),esc(projSt(p)[0])]))}</div>`};
+}
+function opsText(o,L){
+  L.push('','INCIDENTS ('+o.inc.length+' logged, '+o.incOpen.length+' open now)');o.inc.forEach(x=>L.push(`- ${fmtD(x.date)} ${x.type} — ${blName(x.buildingId)}: ${x.desc} [${x.status||'Open'}]`));
+  L.push('','PLANNED MAINTENANCE — done: '+o.ppmDone.length+', overdue: '+o.ppmOver.length);o.ppmOver.forEach(p=>L.push(`- OVERDUE: ${p.item} — ${blName(p.buildingId)} (${ppmSt(p)[0]})`));
+  L.push('','UTILITIES — '+mLabel(o.um));o.utils.forEach(u=>{const c=pct(u.amt,u.pa);L.push(`- ${u.u}: ${kes(u.amt)} (${u.un.toLocaleString('en-US')} units)${c==null?'':`, ${c>0?'+':''}${c}% vs last month`}`)});
+  L.push('','COMPLIANCE — expired or expiring within 60 days');o.comp.forEach(c=>L.push(`- ${c.item} — ${blName(c.buildingId)}: ${compSt(c)[0]} (${fmtD(c.expiry)})`));
+  L.push('','PROJECTS');o.proj.forEach(p=>L.push(`- ${p.name} — ${blName(p.buildingId)}: ${+p.progress||0}% done, spent ${kes(p.spent)} of ${kes(p.budget)} [${projSt(p)[0]}]`));
+}
+
+/* ---------- downloadable report (PDF + Excel) ---------- */
+function repTables(){
+  const r=report(),o=opsData(),scopeT=ui.bl?blName(ui.bl):ui.co?coName(ui.co)+' (all buildings)':'All companies & buildings';
+  const fl=[];
+  if(r.odEnd.length)fl.push(r.odEnd.length+' repair ticket(s) overdue');if(o.incOpen.length)fl.push(o.incOpen.length+' incident(s) still open');if(o.ppmOver.length)fl.push(o.ppmOver.length+' planned maintenance item(s) overdue');
+  const ex=o.comp.filter(c=>c.expiry&&c.expiry<today()).length;if(ex)fl.push(ex+' compliance item(s) expired');
+  const ew=o.comp.length-ex;if(ew)fl.push(ew+' compliance item(s) expiring within 60 days');
+  const pb=o.proj.filter(p=>projSt(p)[1]==='bad').length;if(pb)fl.push(pb+' project(s) late or over budget');
+  if(!fl.length)fl.push('Nothing overdue or expired');
+  const pc=v=>v==null?'':(v>0?'+':'')+v+'%';
+  const S=[
+   {name:'Summary',head:['Measure','Value'],rows:[['Tickets opened',r.opened.length],['Tickets closed',r.closed.length],['Jobs completed',r.jobs.length],['Cost of jobs done (KES)',r.cost],['Tickets open at period end',r.openEnd.length],['Tickets overdue at period end',r.odEnd.length],['Average days to close',r.avg],['New tickets: common areas',r.cm],['New tickets: tenant premises',r.tn],
+     ['Incidents logged',o.inc.length],['Incidents open now',o.incOpen.length],['Planned maintenance done',o.ppmDone.length],['Planned maintenance overdue',o.ppmOver.length],['Compliance expired / expiring',o.comp.length],['Active projects',o.proj.filter(p=>p.status!=='Completed').length]]},
+   {name:'Tickets closed',head:['Ticket','Title','Company','Building','Location','Opened','Closed','Days','Cost (KES)'],rows:r.closed.map(t=>[tno(t),t.title,coName(t.companyId),blName(t.buildingId),t.location||'',t.opened,t.closed,days(t.opened,t.closed),t.tasks.reduce((a,x)=>a+(+x.cost||0),0)])},
+   {name:'Tickets open',head:['Ticket','Title','Company','Building','Location','Priority','Opened','Target','Jobs done','Overdue'],rows:r.openEnd.map(t=>{const p=prog(t);return[tno(t),t.title,coName(t.companyId),blName(t.buildingId),t.location||'',t.priority,t.opened,t.due||'',p.d+'/'+p.n,overdue(t)?'YES':''] })},
+   {name:'Jobs by trade',head:['Trade','Jobs completed','Cost (KES)'],rows:r.byT.map(x=>[x.tr,x.n,x.k])},
+   {name:'By building',head:['Building','Opened','Closed','Open at end','Cost (KES)'],rows:r.byB.map(x=>[x.b.name,x.o,x.c,x.r,x.k])},
+   {name:'Incidents',head:['Date','Type','Company','Building','Location','What happened','Action taken','Status','Cost (KES)'],rows:o.inc.map(x=>[x.date,x.type,coName(x.companyId),blName(x.buildingId),x.location||'',x.desc,x.action||'',x.status||'Open',+x.cost||0])},
+   {name:'Planned maint done',head:['Date','Item','Building','Done by','Cost (KES)'],rows:o.ppmDone.map(({p,h})=>[h.date,p.item,blName(p.buildingId),h.by||'',+h.cost||0])},
+   {name:'Planned maint overdue',head:['Item','Category','Building','Frequency','Last done','Status'],rows:o.ppmOver.map(p=>[p.item,p.category||'',blName(p.buildingId),p.freq||'',p.lastDone||'',ppmSt(p)[0]])},
+   {name:'Utilities '+mLabel(o.um),head:['Utility','Units','Amount (KES)','Last month (KES)','Change'],rows:o.utils.map(u=>[u.u,u.un,u.amt,u.pa,pc(pct(u.amt,u.pa))])},
+   {name:'Compliance',head:['Item','Company','Building','Ref','Expiry','Status'],rows:o.comp.map(c=>[c.item,coName(c.companyId),blName(c.buildingId),c.ref||'',c.expiry||'',compSt(c)[0]])},
+   {name:'Projects',head:['Project','Building','Contractor','Progress %','Budget (KES)','Spent (KES)','Target','Status'],rows:o.proj.map(p=>[p.name,blName(p.buildingId),p.contractor||'',+p.progress||0,+p.budget||0,+p.spent||0,p.target||'',projSt(p)[0]])}];
+  return{title:'Operations report — '+(ui.per==='week'?'Weekly':'Monthly'),period:r.label,scope:scopeT,flags:fl,S};
+}
+const fname=(R,ext)=>('Operations report '+R.period+' '+R.scope).replace(/[^\p{L}\p{N} ._-]+/gu,' ').replace(/\s+/g,' ').trim().slice(0,120)+'.'+ext;
+const ldd=new Map();
+function lib(src){if(!ldd.has(src))ldd.set(src,new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{ldd.delete(src);no(new Error('Could not load the file tools — check your connection'))};document.head.appendChild(s)}));return ldd.get(src)}
+const JSPDF='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',JAT='https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js',XLSX_URL='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+async function buildPdf(){
+  await lib(JSPDF);await lib(JAT);
+  const R=repTables(),doc=new window.jspdf.jsPDF({unit:'pt',format:'a4'}),H=doc.internal.pageSize.getHeight(),asc=v=>String(v??'').replace(/[—–]/g,'-').replace(/[^\x20-\x7E]/g,'');
+  let y=50;
+  doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text(asc(R.title),40,y);y+=20;
+  doc.setFont('helvetica','normal');doc.setFontSize(11);doc.text(asc(R.period+'   |   '+R.scope),40,y);y+=14;
+  doc.setTextColor(110);doc.setFontSize(9);doc.text('Prepared '+fmtD(today()),40,y);doc.setTextColor(0);
+  const sec=(title,head,rows,acc)=>{if(y>H-120){doc.addPage();y=40}doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(acc?200:21,acc?55:19,acc?30:17);doc.text(asc(title),40,y+26);doc.setTextColor(0);
+    doc.autoTable({startY:y+32,head:head?[head.map(asc)]:undefined,body:rows.length?rows.map(rw=>rw.map(c=>typeof c==='number'?c.toLocaleString('en-US'):asc(c))):[[{content:'None',colSpan:(head||[1]).length}]],theme:'grid',styles:{fontSize:8.5,cellPadding:4,overflow:'linebreak'},headStyles:{fillColor:[21,19,17],textColor:255},alternateRowStyles:{fillColor:[245,243,240]},margin:{left:40,right:40}});y=doc.lastAutoTable.finalY};
+  sec('Needs attention',null,R.flags.map(f=>['- '+f]),1);
+  for(const s of R.S)sec(s.name,s.head,s.rows);
+  const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(120);doc.text(asc(R.title+' | '+R.period)+'   Page '+i+' of '+n,40,H-20)}
+  return{name:fname(R,'pdf'),data:doc.output('blob')};
+}
+async function buildXlsx(){
+  await lib(XLSX_URL);const X=window.XLSX,R=repTables(),wb=X.utils.book_new(),used=new Set();
+  const add=(name,aoa,wid)=>{let n=name.replace(/[\\\/\?\*\[\]:]/g,'').slice(0,31);while(used.has(n))n=n.slice(0,28)+used.size;used.add(n);const ws=X.utils.aoa_to_sheet(aoa);ws['!cols']=wid||aoa[0].map((_,i)=>({wch:Math.min(50,Math.max(10,...aoa.map(r=>String(r[i]??'').length+2)))}));X.utils.book_append_sheet(wb,ws,n)};
+  add('Overview',[[R.title],[R.period],[R.scope],['Prepared '+fmtD(today())],[],['Needs attention'],...R.flags.map(f=>['- '+f]),[],...R.S[0].rows.map(r=>r)],[{wch:42},{wch:16}]);
+  for(const s of R.S.slice(1))add(s.name,[s.head,...s.rows]);
+  return{name:fname(R,'xlsx'),data:new Uint8Array(X.write(wb,{type:'array',bookType:'xlsx'}))};
+}
+async function download(kind,btn){
+  const lbl=btn.textContent;btn.disabled=true;btn.textContent='Preparing…';
+  try{
+    const f=kind==='pdf'?await buildPdf():await buildXlsx();
+    const blob=f.data instanceof Blob?f.data:new Blob([f.data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);toast('Report downloaded');
+  }catch(e){const c=e?.code;toast(c==='declined'?'Download cancelled':c==='host_unavailable'?'This app can’t save files — open the report in a browser or on a computer':c==='rate_limited'?'Please wait a moment and try again':'Could not download: '+(e?.message||e))}
+  finally{btn.disabled=false;btn.textContent=lbl}
+}
+$('#dlPdf').addEventListener('click',e=>download('pdf',e.currentTarget));
+$('#dlXls').addEventListener('click',e=>download('xlsx',e.currentTarget));
+
+/* ---------- banner + master render ---------- */
+function render(){
+  renderScope();
+  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===ui.tab));
+  const isM=COLS.includes(ui.tab);
+  $('#vTickets').hidden=ui.tab!=='tickets';$('#vReports').hidden=ui.tab!=='reports';$('#vSites').hidden=ui.tab!=='sites';$('#vMod').hidden=!isM;
+  $('#newBtn').textContent=isM?M[ui.tab].add:'+ New ticket';
+  if(isM){$('#mq').value=ui.mq}
+  const smp=tickets.some(t=>t.sample)||COLS.some(c=>data[c].some(x=>x.sample));
+  $('#banner').innerHTML=preview?'<div class="banner">Not connected to the Google Sheet — check your internet and reload. Changes now are not saved.</div>':
+    smp&&live?'<div class="banner"><span style="flex:1">Sample entries are showing.</span><button class="btn sm" data-act="clearSample">Clear sample data</button></div>':'';
+  if(ui.tab==='tickets')renderTickets();else if(ui.tab==='reports')renderReports();else if(isM)renderMod();else renderSites();
+}
+
+/* ---------- form ---------- */
+function rowHtml(x={}){return `<div class="fr" data-k="${esc(x.id||'')}"><select class="r-tr" aria-label="Trade">${TRADES.map(o=>`<option ${o===x.trade?'selected':''}>${o}</option>`).join('')}</select><input class="r-d d" placeholder="Job description" value="${esc(x.desc||'')}" aria-label="Job description"><input class="r-b" placeholder="Done by" value="${esc(x.by||'')}" aria-label="Done by"><input class="r-c" type="number" min="0" inputmode="numeric" placeholder="Cost" value="${esc(x.cost||'')}" aria-label="Cost KES"><button type="button" class="x" aria-label="Remove job">✕</button></div>`}
+function fillBl(sel){const bs=sites.buildings.filter(b=>b.companyId===$('#fCo').value);$('#fBl').innerHTML=bs.map(b=>`<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')||'<option value="">No buildings — add one first</option>';if(sel)$('#fBl').value=sel}
+function openForm(t){
+  if(!sites.buildings.length){ui.tab='sites';render();toast('Add a company and building first');return}
+  ui.edit=t?t.id:null;$('#fmT').textContent=t?'Edit '+tno(t):'New ticket';$('#fErr').textContent='';
+  $('#fCo').innerHTML=sites.companies.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+  const b0=t?bObj(t.buildingId):bObj(ui.bl)||sites.buildings.find(b=>!ui.co||b.companyId===ui.co);
+  $('#fCo').value=t?t.companyId:(b0?.companyId||ui.co||sites.companies[0].id);fillBl(t?t.buildingId:b0?.id);
+  $('#fAt').value=t?.areaType||'common';$('#tenWrap').hidden=$('#fAt').value!=='tenant';
+  $('#fLoc').value=t?.location||'';$('#fTen').value=t?.tenant||'';$('#fTitle').value=t?.title||'';$('#fPri').value=t?.priority||'Medium';
+  $('#fRep').value=t?.reportedBy||'';$('#fAsg').value=t?.assignee||'';$('#fOpen').value=t?.opened||today();$('#fDue').value=t?.due||'';$('#fNotes').value=t?.notes||'';
+  $('#fRows').innerHTML=(t?t.tasks:[{},{}]).map(rowHtml).join('');
+  $('#ov').hidden=false;$('#fTitle').focus();
+}
+function closeForm(){$('#ov').hidden=true;ui.edit=null}
+
+/* ---------- events ---------- */
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){ui.tab=b.dataset.tab;ui.mq='';ui.arm=null;render()}});
+$('#sCo').addEventListener('change',e=>{ui.co=e.target.value;ui.bl='';render()});
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('[data-co]');if(b){ui.co=b.dataset.co;ui.bl='';ui.open=null;render()}});
+$('#sBl').addEventListener('change',e=>{ui.bl=e.target.value;render()});
+$('#newBtn').addEventListener('click',()=>{if(!canWrite())return;if(COLS.includes(ui.tab))openG(ui.tab);else openForm()});
+$('#q').addEventListener('input',e=>{ui.q=e.target.value;renderTickets()});
+$('#fSt').addEventListener('change',e=>{ui.st=e.target.value;renderTickets()});
+$('#fAr').addEventListener('change',e=>{ui.ar=e.target.value;renderTickets()});
+document.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('[data-per]');if(b){ui.per=b.dataset.per;ui.off=0;renderReports()}});
+$('#prev').addEventListener('click',()=>{ui.off--;renderReports()});
+$('#next').addEventListener('click',()=>{ui.off++;renderReports()});
+$('#copyRp').addEventListener('click',async()=>{const txt=reportText();try{await navigator.clipboard.writeText(txt);toast('Report copied — paste into email or WhatsApp')}catch{const a=$('#rpTxt');a.value=txt;a.hidden=false;a.style.minHeight='260px';a.select();toast('Select all and copy the text below')}});
+
+$('#banner').addEventListener('click',async e=>{
+  if(!e.target.closest('[data-act=clearSample]'))return;
+  const ids=tickets.filter(t=>t.sample).map(t=>t.id);
+  for(const id of ids)await delTicket(id);
+  for(const c of COLS)for(const x of data[c].filter(y=>y.sample))await delItem(c,x.id);
+  const keepB=new Set(tickets.map(t=>t.buildingId)),keepC=new Set(tickets.map(t=>t.companyId));
+  sites.buildings=sites.buildings.filter(b=>!b.sample||keepB.has(b.id));
+  sites.companies=sites.companies.filter(c=>!c.sample||keepC.has(c.id)||sites.buildings.some(b=>b.companyId===c.id));
+  await saveSites();toast('Sample data cleared');
+});
+document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){ui.tab=g.dataset.go;render()}});
+
+$('#list').addEventListener('click',e=>{
+  const a=e.target.closest('[data-act]');if(!a||a.dataset.act==='task')return;
+  const art=a.closest('.tk'),t=tickets.find(x=>x.id===art.dataset.id);if(!t)return;
+  const act=a.dataset.act;
+  if(act==='toggle'){ui.open=ui.open===t.id?null:t.id;ui.arm=null;renderTickets();return}
+  if(!canWrite())return;
+  if(act==='edit')openForm(t);
+  if(act==='del'){if(ui.arm===t.id){ui.arm=null;ui.open=null;delTicket(t.id);toast(tno(t)+' deleted')}else{ui.arm=t.id;renderTickets()}}
+  if(act==='addtask'){const d=art.querySelector('.a-d').value.trim();if(!d){art.querySelector('.a-d').focus();return}
+    const n=copy(t);n.tasks.push({id:uid(),trade:art.querySelector('.a-tr').value,desc:d,by:art.querySelector('.a-b').value.trim(),cost:+art.querySelector('.a-c').value||0,done:false,doneOn:null});saveTicket(withClose(n))}
+});
+$('#list').addEventListener('change',e=>{
+  const c=e.target.closest('[data-act=task]');if(!c)return;
+  if(!canWrite()){c.checked=!c.checked;return}
+  const t=tickets.find(x=>x.id===c.closest('.tk').dataset.id),n=copy(t),k=n.tasks.find(x=>x.id===c.dataset.k);
+  k.done=c.checked;k.doneOn=c.checked?today():null;const was=status(t);withClose(n);saveTicket(n);
+  if(status(n)==='Closed'&&was!=='Closed')toast(tno(n)+' — all jobs done, ticket closed ✓');
+});
+
+$('#fCo').addEventListener('change',()=>fillBl());
+$('#fAt').addEventListener('change',e=>$('#tenWrap').hidden=e.target.value!=='tenant');
+$('#addRow').addEventListener('click',()=>{$('#fRows').insertAdjacentHTML('beforeend',rowHtml());$('#fRows').lastElementChild.querySelector('.r-d').focus()});
+$('#fRows').addEventListener('click',e=>{if(e.target.closest('.x'))e.target.closest('.fr').remove()});
+$('#fCancel').addEventListener('click',closeForm);
+$('#ov').addEventListener('click',e=>{if(e.target.id==='ov')closeForm()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('#ov').hidden)closeForm();if(!$('#gov').hidden)closeG()}});
+$('#fm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const old=ui.edit?tickets.find(x=>x.id===ui.edit):null;
+  const rows=[...document.querySelectorAll('#fRows .fr')].map(r=>{const o=old?.tasks.find(x=>x.id===r.dataset.k);return{id:o?.id||uid(),trade:r.querySelector('.r-tr').value,desc:r.querySelector('.r-d').value.trim(),by:r.querySelector('.r-b').value.trim(),cost:+r.querySelector('.r-c').value||0,done:o?.done||false,doneOn:o?.doneOn||null}}).filter(x=>x.desc);
+  const err=!$('#fBl').value?'Choose a building.':!$('#fTitle').value.trim()?'Give the ticket a title.':!rows.length?'Add at least one job with a description.':'';
+  if(err){$('#fErr').textContent=err;return}
+  const t=old?copy(old):{id:uid(),no:Math.max(0,...tickets.map(x=>x.no||0))+1,created:Date.now()};
+  Object.assign(t,{companyId:$('#fCo').value,buildingId:$('#fBl').value,areaType:$('#fAt').value,location:$('#fLoc').value.trim(),tenant:$('#fAt').value==='tenant'?$('#fTen').value.trim():'',title:$('#fTitle').value.trim(),priority:$('#fPri').value,reportedBy:$('#fRep').value.trim(),assignee:$('#fAsg').value.trim(),opened:$('#fOpen').value||today(),due:$('#fDue').value||'',notes:$('#fNotes').value.trim(),tasks:rows});
+  withClose(t);ui.open=t.id;ui.st=status(t)==='Closed'?'all':ui.st;$('#fSt').value=ui.st;closeForm();ui.tab='tickets';saveTicket(t);toast(old?'Ticket updated':tno(t)+' created');
+});
+
+$('#addCo').addEventListener('click',()=>{const v=$('#newCo').value.trim();if(!v||!canWrite())return;sites.companies.push({id:uid(),name:v});$('#newCo').value='';saveSites()});
+$('#sites').addEventListener('click',e=>{
+  const ab=e.target.closest('[data-addbl]');
+  if(ab){const i=ab.parentElement.querySelector('.nb'),v=i.value.trim();if(!v||!canWrite())return;sites.buildings.push({id:uid(),name:v,companyId:ab.dataset.addbl});saveSites();return}
+  const rm=e.target.closest('[data-rm]');if(!rm||rm.disabled||!canWrite())return;
+  if(rm.dataset.rm==='co')sites.companies=sites.companies.filter(c=>c.id!==rm.dataset.k);else sites.buildings=sites.buildings.filter(b=>b.id!==rm.dataset.k);saveSites();
+});
+$('#sites').addEventListener('change',e=>{const r=e.target.closest('[data-ren]');if(!r||!r.value.trim()||!canWrite())return;
+  const L=r.dataset.ren==='co'?sites.companies:sites.buildings,o=L.find(x=>x.id===r.dataset.k);if(o){o.name=r.value.trim();saveSites()}});
+
+render();
+
+/* ---------- data (Google Sheet via Apps Script) ---------- */
+/* ===== PASTE YOUR APPS SCRIPT /exec LINK BETWEEN THE QUOTES ===== */
+const API_URL='https://script.google.com/macros/s/AKfycbxv6gwy-TuP-VUB4ZlfNzIrj8kzjGT4WzmFz4nI9KTwjFgwQsazdikA98qg5QSHu-jh/exec';
+function getPin(){try{return localStorage.getItem('opsPin')||''}catch{return window._pin||''}}
+function setPin(p){window._pin=p;try{localStorage.setItem('opsPin',p)}catch{}}
+async function call(fn,...args){
+  if(!/^https:\/\/script\.google\.com\//.test(API_URL))throw new Error('The app link (API_URL) has not been set in index.html');
+  if(fn!=='getAll')pend++;
+  try{
+    const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({pin:getPin(),fn,args})});
+    const j=await r.json();
+    if(!j.ok){if(j.error==='WRONG_PIN'){askPin(true);throw new Error('Wrong PIN')}throw new Error(j.error||'Server error')}
+    return j.result;
+  }finally{if(fn!=='getAll')pend--}
+}
+function askPin(wrong){$('#pinOv').hidden=false;$('#pinErr').textContent=wrong?'That PIN is not correct. Try again.':'';$('#pinIn').value='';setTimeout(()=>$('#pinIn').focus(),50)}
+$('#pinF').addEventListener('submit',e=>{e.preventDefault();const p=$('#pinIn').value.trim();if(!p)return;setPin(p);$('#pinOv').hidden=true;load(true)});
+let pend=0;
+async function load(first){
+  try{
+    const all=await call('getAll');
+    if(!first&&(pend||!$('#ov').hidden||!$('#gov').hidden))return;
+    const s=(all.settings||[]).find(x=>x.id==='sites');
+    sites={companies:s?.companies||[],buildings:s?.buildings||[]};
+    tickets=(all.tickets||[]).map(t=>(t.tasks=t.tasks||[],t));
+    for(const c of COLS)data[c]=all[c]||[];
+    live=true;preview=false;render();
+  }catch(e){if(String(e?.message)==='Wrong PIN')return;if(first){preview=true;render()}toast('Could not load: '+(e?.message||e))}
+}
+if(getPin())load(true);else askPin(false);
+setInterval(()=>{if(document.visibilityState==='visible'&&getPin()&&$('#pinOv').hidden)load(false)},30000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&getPin()&&$('#pinOv').hidden)load(false)});
+}
+</script>
+</body>
+</html>
