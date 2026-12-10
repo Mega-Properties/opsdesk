@@ -57,7 +57,7 @@ header p{margin:0 0 14px;opacity:.75;font-size:14px}
 <header>
   <div class="wrap">
     <h1>Operations desk</h1>
-    <p>Repairs, incidents, planned maintenance, utilities, compliance and projects · <span style="opacity:.8">Version 10 Dec 2026, 17:10</span></p>
+    <p>Repairs, incidents, planned maintenance, utilities, compliance and projects · <span style="opacity:.8">Version 10 Dec 2026, 17:20</span></p>
     <div class="chips" id="chips" aria-label="Choose company"></div>
     <div class="scope">
       <select id="sCo" aria-label="Company"></select>
@@ -147,6 +147,15 @@ main{padding:18px 0 60px}
   <section id="vMod" hidden>
     <div class="card" id="solUp" hidden><b>Upload solar reports</b> <span style="color:var(--mu);font-size:14px">— pick one or more monthly “Detailed Summary” Excel files</span>
       <div style="margin-top:8px"><input type="file" id="solFile" accept=".xlsx,.xls" multiple aria-label="Solar report files"></div><div id="solPrev" class="scroll"></div></div>
+    <div class="card" id="uRange" hidden>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:end">
+        <b style="flex:1 1 100%">Totals for a period</b>
+        <label class="f" style="margin:0">From<input type="month" id="uFrom"></label>
+        <label class="f" style="margin:0">To<input type="month" id="uTo"></label>
+        <button class="btn gh sm" data-rng="all">All time</button><button class="btn gh sm" data-rng="year">This year</button><button class="btn gh sm" data-rng="12">Last 12 months</button>
+      </div>
+      <div id="uRangeOut"></div>
+    </div>
     <div class="stats" id="mStats"></div>
     <div class="mfl"><input id="mq" type="search" placeholder="Search…" aria-label="Search"><select id="mSt" aria-label="Filter"></select></div>
     <div id="mList"></div>
@@ -287,7 +296,7 @@ const PRI={Low:0,Medium:1,High:2,Urgent:3};
 
 let db=null,live=false,preview=false;
 let sites={companies:[],buildings:[]},tickets=[];
-const ui={tab:'tickets',co:'',bl:'',q:'',st:'active',ar:'',open:null,per:'week',off:0,arm:null,edit:null,mq:'',mf:{},gcol:null,gedit:null};
+const ui={uFrom:'',uTo:'',tab:'tickets',co:'',bl:'',q:'',st:'active',ar:'',open:null,per:'week',off:0,arm:null,edit:null,mq:'',mf:{},gcol:null,gedit:null};
 
 const prog=t=>{const n=t.tasks.length,d=t.tasks.filter(x=>x.done).length;return{n,d,p:n?Math.round(d/n*100):0}};
 const status=t=>{const{n,d}=prog(t);return n&&d===n?'Closed':d?'In progress':'Open'};
@@ -535,6 +544,7 @@ function renderMod(){
     {const ms=['KPLC electricity','Water'].map(lmU).filter(Boolean).sort(),lm=ms[0];const L2=lm?all.filter(x=>x.month===lm&&x.utility!=='Solar generation'):[],a=L2.reduce((t,x)=>t+(+x.amount||0),0),b=L2.reduce((t,x)=>t+(+x.billed||0),0);S+=stat(lm?kes(a-b):'—','Net cost to company'+(lm?' · '+mLabel(lm):''),0,lm?'Paid '+kes(a)+' − billed '+kes(b):'')}
     {const lm=lmU('Solar generation');if(lm){const L3=all.filter(x=>x.utility==='Solar generation'&&x.month===lm),sv=L3.reduce((t,x)=>t+(+x.saving||0),0),kw=L3.reduce((t,x)=>t+(+x.units||0),0),kp=L3.reduce((t,x)=>t+(+x.kplcKwh||0),0),yr=all.filter(x=>x.utility==='Solar generation'&&x.month>prevMonth(lm).slice(0,4)+'-00'&&x.month.slice(0,4)===lm.slice(0,4)).reduce((t,x)=>t+(+x.saving||0),0);S+=`<div class="stat"><b style="color:var(--ok);font-size:clamp(17px,3vw,22px)">${kes(sv)}</b><span>Solar saved · ${mLabel(lm)}</span><small>${Math.round(kw).toLocaleString('en-US')} kWh${kw+kp?' · '+Math.round(kw/(kw+kp)*100)+'% of power':''} · ${lm.slice(0,4)} so far ${kes(yr)}</small></div>`}}
     $('#mStats').className='stats s5';
+    renderRange(all);{const ms=[...new Set(data.utilities.map(x=>x.month))].sort(),rf=ui.uFrom||ms[0]||'',rt=ui.uTo||ms[ms.length-1]||'9';ls=ls.filter(x=>x.month>=rf&&x.month<=rt)}
     if(f!=='all')ls=ls.filter(x=>x.utility===f);
     ls.sort((a,b)=>b.month.localeCompare(a.month)||blName(a.buildingId).localeCompare(blName(b.buildingId)));
     H=ls.length?`<div class="card"><table class="stack"><thead><tr><th>Month</th><th>Building</th><th>Utility</th><th class="n">Units</th><th class="n">Paid</th><th class="n">Billed to tenants</th><th class="n">Net cost</th><th class="n">vs last month</th><th></th></tr></thead><tbody>${ls.slice(0,200).map(x=>{const p=data.utilities.find(y=>y.buildingId===x.buildingId&&y.utility===x.utility&&y.month===prevMonth(x.month));
@@ -700,6 +710,28 @@ $('#dlPdf').addEventListener('click',e=>download('pdf',e.currentTarget));
 $('#dlXls').addEventListener('click',e=>download('xlsx',e.currentTarget));
 
 
+
+/* ---------- utilities totals for a period ---------- */
+function renderRange(all){
+  const box=$('#uRange');const ms=[...new Set(data.utilities.map(x=>x.month))].sort();
+  if(!ms.length){box.hidden=true;return}box.hidden=false;
+  const f=ui.uFrom||ms[0],t=ui.uTo||ms[ms.length-1];$('#uFrom').value=f;$('#uTo').value=t;
+  const L=all.filter(x=>x.month>=f&&x.month<=t),S=(arr,k)=>arr.reduce((a,x)=>a+(+x[k]||0),0);
+  const bills=L.filter(x=>x.utility!=='Solar generation'),sol=L.filter(x=>x.utility==='Solar generation');
+  const kp=S(L.filter(x=>x.utility==='KPLC electricity'),'amount'),wa=S(L.filter(x=>x.utility==='Water'),'amount'),pd=S(bills,'amount'),bl=S(bills,'billed'),sv=S(sol,'saving'),skw=S(sol,'units'),kkw=S(sol,'kplcKwh');
+  const nM=(+t.slice(0,4)-+f.slice(0,4))*12+(+t.slice(5)-+f.slice(5))+1;
+  const st=(v,l,sm,c)=>`<div class="stat"><b style="font-size:clamp(17px,3vw,22px)${c?';color:'+c:''}">${v}</b><span>${l}</span>${sm?`<small>${sm}</small>`:''}</div>`;
+  const by=sites.buildings.filter(b=>L.some(x=>x.buildingId===b.id)).map(b=>{const X=L.filter(x=>x.buildingId===b.id),B=X.filter(x=>x.utility!=='Solar generation'),O=X.filter(x=>x.utility==='Solar generation');
+    return{b,kp:S(X.filter(x=>x.utility==='KPLC electricity'),'amount'),wa:S(X.filter(x=>x.utility==='Water'),'amount'),bl:S(B,'billed'),net:S(B,'amount')-S(B,'billed'),sv:S(O,'saving'),kw:S(O,'units')}});
+  $('#uRangeOut').innerHTML=`<p style="margin:10px 0 6px;color:var(--mu);font-size:14px">${mLabel(f)} to ${mLabel(t)} · ${nM} month${nM>1?'s':''}</p>
+  <div class="stats s5">${st(kes(kp),'KPLC paid')}${st(kes(wa),'Water paid')}${st(kes(bl),'Billed to tenants')}${st(kes(pd-bl),'Net cost to company','Paid '+kes(pd))}${st(kes(sv),'Solar saved',Math.round(skw).toLocaleString('en-US')+' kWh'+(skw+kkw?' · '+Math.round(skw/(skw+kkw)*100)+'% of power':''),'var(--ok)')}</div>
+  ${by.length?`<table class="stack"><thead><tr><th>Building</th><th class="n">KPLC paid</th><th class="n">Water paid</th><th class="n">Billed to tenants</th><th class="n">Net cost</th><th class="n">Solar saved</th><th class="n">Solar kWh</th></tr></thead><tbody>${by.map(r=>`<tr><td>${esc(r.b.name)}</td><td class="n">${kes(r.kp)}</td><td class="n">${kes(r.wa)}</td><td class="n">${kes(r.bl)}</td><td class="n">${kes(r.net)}</td><td class="n" style="color:var(--ok)">${r.sv?kes(r.sv):'—'}</td><td class="n">${r.kw?Math.round(r.kw).toLocaleString('en-US'):'—'}</td></tr>`).join('')}<tr style="font-weight:700"><td>Total</td><td class="n">${kes(kp)}</td><td class="n">${kes(wa)}</td><td class="n">${kes(bl)}</td><td class="n">${kes(pd-bl)}</td><td class="n" style="color:var(--ok)">${kes(sv)}</td><td class="n">${Math.round(skw).toLocaleString('en-US')}</td></tr></tbody></table>`:'<p style="color:var(--mu)">No bills in this period.</p>'}`;
+}
+$('#uFrom').addEventListener('change',e=>{ui.uFrom=e.target.value;renderMod()});
+$('#uTo').addEventListener('change',e=>{ui.uTo=e.target.value;renderMod()});
+$('#uRange').addEventListener('click',e=>{const b=e.target.closest('[data-rng]');if(!b)return;const ms=[...new Set(data.utilities.map(x=>x.month))].sort(),last=ms[ms.length-1]||today().slice(0,7);
+  if(b.dataset.rng==='all'){ui.uFrom=ms[0];ui.uTo=last}else if(b.dataset.rng==='year'){ui.uFrom=last.slice(0,4)+'-01';ui.uTo=last}else{const d=new Date(+last.slice(0,4),+last.slice(5)-12,1);ui.uFrom=d.getFullYear()+'-'+pad(d.getMonth()+1);ui.uTo=last}renderMod()});
+
 /* ---------- upload solar reports ---------- */
 const SOL_PFX={MP:'mega plaza',MC:'mega city',MM:'mega mall',ME:'mega center',RC:'reliance center'};
 const MONS={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
@@ -745,7 +777,7 @@ function render(){
   renderScope();
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===ui.tab));
   const isM=COLS.includes(ui.tab);
-  $('#solUp').hidden=ui.tab!=='utilities';
+  $('#solUp').hidden=ui.tab!=='utilities';$('#uRange').hidden=ui.tab!=='utilities';
   $('#vTickets').hidden=ui.tab!=='tickets';$('#vReports').hidden=ui.tab!=='reports';$('#vSites').hidden=ui.tab!=='sites';$('#vMod').hidden=!isM;
   $('#newBtn').textContent=isM?M[ui.tab].add:'+ New ticket';
   if(isM){$('#mq').value=ui.mq}
