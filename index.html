@@ -57,7 +57,7 @@ header p{margin:0 0 14px;opacity:.75;font-size:14px}
 <header>
   <div class="wrap">
     <h1>Operations desk</h1>
-    <p>Repairs, incidents, planned maintenance, utilities, compliance and projects · <span style="opacity:.8">Version 10 Dec 2026, 17:20</span></p>
+    <p>Repairs, incidents, planned maintenance, utilities, compliance and projects · <span style="opacity:.8">Version 10 Dec 2026, 17:50</span></p>
     <div class="chips" id="chips" aria-label="Choose company"></div>
     <div class="scope">
       <select id="sCo" aria-label="Company"></select>
@@ -71,6 +71,7 @@ header p{margin:0 0 14px;opacity:.75;font-size:14px}
       <button role="tab" data-tab="utilities" aria-selected="false">Utilities</button>
       <button role="tab" data-tab="compliance" aria-selected="false">Compliance</button>
       <button role="tab" data-tab="projects" aria-selected="false">Projects</button>
+      <button role="tab" data-tab="actions" aria-selected="false">Action plan</button>
       <button role="tab" data-tab="reports" aria-selected="false">Reports</button>
       <button role="tab" data-tab="sites" aria-selected="false">Buildings</button>
     </div>
@@ -179,6 +180,28 @@ td.n,th.n{text-align:right;white-space:nowrap}
 @media(max-width:700px){.two{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--ln)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mu)}.stack td:empty{display:none}}
 </style>
+<style>
+.ai{border-top:1px solid var(--ln);padding:12px 0}.ai:first-of-type{border-top:0}
+.ai.up{background:light-dark(#fff8e1,#2e2715);margin:0 -16px;padding:12px 16px}
+.ai.dn .ai-d{color:var(--mu);text-decoration:line-through}
+.ai-h{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}.ai-d{font-weight:700;font-size:16px;margin-right:4px}
+.ai-m,.ai-r{font-size:14px;color:var(--mu);margin-top:2px}.ai-a{font-size:14px;margin-top:4px}
+.ai .acts{margin-top:8px}.ahist{font-size:13px;margin-top:8px;padding-left:12px;border-left:3px solid var(--ln)}
+.card h3 .cnt{font-weight:400;color:var(--mu);font-size:14px}
+</style>
+  <section id="vAct" hidden>
+    <div class="rp-h">
+      <select id="aSt" aria-label="Show" style="width:auto"><option value="open">Open items</option><option value="all">All items</option><option value="week">Updated this week</option><option value="done">Done</option></select>
+      <input id="aq" type="search" placeholder="Search actions…" aria-label="Search actions" style="flex:1;min-width:160px">
+    </div>
+    <div class="rp-h">
+      <label style="font-size:14px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="aInclDone" style="width:auto;min-height:0"> Include done items in report</label>
+      <span style="flex:1"></span>
+      <button class="btn ac sm" id="aXls">Weekly report · Excel</button>
+      <button class="btn ac sm" id="aPdf">Weekly report · PDF</button>
+    </div>
+    <div id="aList"></div>
+  </section>
   <section id="vReports" hidden>
     <div class="rp-h">
       <div class="seg"><button data-per="week" aria-pressed="true">Weekly</button><button data-per="month" aria-pressed="false">Monthly</button></div>
@@ -272,6 +295,23 @@ label.f>*{margin-top:3px;color:var(--ink)}
     <input id="pinIn" type="password" inputmode="numeric" autocomplete="off" aria-label="PIN" style="text-align:center;font-size:22px;letter-spacing:.3em">
     <div class="err" id="pinErr"></div>
     <button class="btn ac" style="width:100%;margin-top:8px">Open</button>
+  </form>
+</div>
+<div class="ov" id="aov" hidden>
+  <form class="sheet" id="af" novalidate>
+    <h2 id="afT">New action</h2>
+    <div class="g2">
+      <label class="f">Section / building<input id="aSec" list="aSecs" placeholder="e.g. Mega City, Murtuza"><datalist id="aSecs"></datalist></label>
+      <label class="f">Action by<input id="aBy" placeholder="e.g. Murtuza / Patrick"></label>
+      <label class="f w">Description<textarea id="aDesc" placeholder="What needs to be done"></textarea></label>
+      <label class="f">Status<input id="aStat" list="aStats" placeholder="e.g. Ongoing, On hold, Done"><datalist id="aStats"><option>Not started</option><option>Ongoing</option><option>Follow up</option><option>Awaiting</option><option>On hold</option><option>Hold until Jan</option><option>Done</option></datalist></label>
+      <label class="f">Date<input id="aDate" type="date"></label>
+      <label class="f w">Action to be taken / latest update<textarea id="aAct"></textarea></label>
+      <label class="f w">Remarks<textarea id="aRem"></textarea></label>
+    </div>
+    <p style="font-size:13px;color:var(--mu);margin:8px 0 0">Every change to status, date or action is kept in the item’s history.</p>
+    <div class="err" id="aErr"></div>
+    <div class="foot"><button type="button" class="btn gh" id="aCancel">Cancel</button><button class="btn ac">Save</button></div>
   </form>
 </div>
 <div id="toast" class="toast" hidden></div>
@@ -700,7 +740,7 @@ async function buildXlsx(){
 async function download(kind,btn){
   const lbl=btn.textContent;btn.disabled=true;btn.textContent='Preparing…';
   try{
-    const f=kind==='pdf'?await buildPdf():await buildXlsx();
+    const f=kind==='pdf'?await buildPdf():kind==='xlsx'?await buildXlsx():kind==='actx'?await buildActXlsx():await buildActPdf();
     const blob=f.data instanceof Blob?f.data:new Blob([f.data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);toast('Report downloaded');
   }catch(e){const c=e?.code;toast(c==='declined'?'Download cancelled':c==='host_unavailable'?'This app can’t save files — open the report in a browser or on a computer':c==='rate_limited'?'Please wait a moment and try again':'Could not download: '+(e?.message||e))}
@@ -731,6 +771,99 @@ $('#uFrom').addEventListener('change',e=>{ui.uFrom=e.target.value;renderMod()});
 $('#uTo').addEventListener('change',e=>{ui.uTo=e.target.value;renderMod()});
 $('#uRange').addEventListener('click',e=>{const b=e.target.closest('[data-rng]');if(!b)return;const ms=[...new Set(data.utilities.map(x=>x.month))].sort(),last=ms[ms.length-1]||today().slice(0,7);
   if(b.dataset.rng==='all'){ui.uFrom=ms[0];ui.uTo=last}else if(b.dataset.rng==='year'){ui.uFrom=last.slice(0,4)+'-01';ui.uTo=last}else{const d=new Date(+last.slice(0,4),+last.slice(5)-12,1);ui.uFrom=d.getFullYear()+'-'+pad(d.getMonth()+1);ui.uTo=last}renderMod()});
+
+
+/* ---------- action plan (work progress) ---------- */
+data.actions=data.actions||[];
+const A_SECS0=['Mega City','Mega Plaza','Mega Mall','Mega Centre',"Kapcol/ Kabra's",'Reliance Center','Murtuza','Environmental Audit'];
+const aSecs=()=>{const s=[...A_SECS0];data.actions.forEach(a=>{if(a.section&&!s.includes(a.section))s.push(a.section)});return s};
+const aDone=a=>/^done\.?$/i.test((a.status||'').trim());
+const aUpd=a=>(a.updatedOn||'')>=addDays(today(),-7);
+const aScope=a=>ui.bl?a.buildingId===ui.bl:ui.co?a.companyId===ui.co:true;
+const dmy=s=>s?parse(s).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'2-digit'}).replace(/ /g,'-'):'';
+function secBuilding(s){const k=(s||'').trim().toLowerCase().replace('centre','center');const b=sites.buildings.find(b=>b.name.trim().toLowerCase()===k);return b?{companyId:b.companyId,buildingId:b.id}:{companyId:'',buildingId:''}}
+function aRows(incl){const L=data.actions.filter(aScope).filter(a=>incl||!aDone(a));return aSecs().map(s=>({s,items:L.filter(a=>a.section===s).sort((x,y)=>(x.order||0)-(y.order||0))})).filter(g=>g.items.length)}
+function renderActions(){
+  const f=$('#aSt').value,q=$('#aq').value.trim().toLowerCase();
+  let L=data.actions.filter(aScope);
+  if(f==='open')L=L.filter(a=>!aDone(a));else if(f==='done')L=L.filter(aDone);else if(f==='week')L=L.filter(aUpd);
+  if(q)L=L.filter(a=>[a.section,a.desc,a.by,a.status,a.action,a.remarks].join(' ').toLowerCase().includes(q));
+  const secs=aSecs().filter(s=>L.some(a=>a.section===s));
+  if(!live&&!preview){$('#aList').innerHTML='<div class="empty">Loading…</div>';return}
+  $('#aList').innerHTML=secs.length?secs.map(s=>{const I=L.filter(a=>a.section===s).sort((x,y)=>(x.order||0)-(y.order||0));return `<div class="card"><h3>${esc(s)} <span class="cnt">· ${I.length}</span></h3>${I.map(a=>{const d=aDone(a),u=aUpd(a),st=[a.status,a.date?fmtD(a.date):''].filter(Boolean).join(' · ');
+    return `<div class="ai ${d?'dn':''} ${u?'up':''}" data-id="${esc(a.id)}"><div class="ai-h"><span class="ai-d">${esc(a.desc)}</span>${st?`<span class="pill ${d?'ok':/hold/i.test(a.status||'')?'warn':''}">${esc(st)}</span>`:''}${u?'<span class="pill warn">Updated this week</span>':''}</div>
+    ${a.by?`<div class="ai-m">Action by: ${esc(a.by)}</div>`:''}${a.action?`<div class="ai-a"><b>Action:</b> ${esc(a.action).replace(/\n/g,'<br>')}</div>`:''}${a.remarks?`<div class="ai-r">Remarks: ${esc(a.remarks).replace(/\n/g,'<br>')}</div>`:''}
+    <div class="acts"><button class="btn gh sm" data-act="aedit">Update</button>${d?'':'<button class="btn gh sm" data-act="adone">Mark done</button>'}<button class="btn gh sm" data-act="ahist">History (${(a.history||[]).length})</button></div>
+    ${ui.ahist===a.id?`<div class="ahist">${(a.history||[]).slice().reverse().map(h=>`<div><b>${fmtD(h.date)}</b> — ${esc([h.status,h.tdate?fmtD(h.tdate):''].filter(Boolean).join(' · ')||'—')}${h.action?': '+esc(h.action):''}${h.by?` <span style="color:var(--mu)">(${esc(h.by)})</span>`:''}</div>`).join('')||'No changes yet'}</div>`:''}</div>`}).join('')}</div>`}).join(''):`<div class="empty">No action items here. Tap “+ New action” to add one.</div>`;
+}
+function openAct(a){
+  ui.aedit=a?a.id:null;$('#afT').textContent=a?'Update action':'New action';$('#aErr').textContent='';
+  $('#aSecs').innerHTML=aSecs().map(s=>`<option value="${esc(s)}">`).join('');
+  $('#aSec').value=a?.section||(ui.bl?blName(ui.bl):'');$('#aBy').value=a?.by||'';$('#aDesc').value=a?.desc||'';$('#aStat').value=a?.status||'';$('#aDate').value=a?.date||'';$('#aAct').value=a?.action||'';$('#aRem').value=a?.remarks||'';
+  $('#aov').hidden=false;(a?$('#aStat'):$('#aSec')).focus();
+}
+function closeAct(){$('#aov').hidden=true;ui.aedit=null}
+$('#aCancel').addEventListener('click',closeAct);
+$('#aov').addEventListener('click',e=>{if(e.target.id==='aov')closeAct()});
+$('#af').addEventListener('submit',e=>{
+  e.preventDefault();const old=ui.aedit?data.actions.find(x=>x.id===ui.aedit):null;
+  const v={section:$('#aSec').value.trim(),by:$('#aBy').value.trim(),desc:$('#aDesc').value.trim(),status:$('#aStat').value.trim(),date:$('#aDate').value,action:$('#aAct').value.trim(),remarks:$('#aRem').value.trim()};
+  if(!v.section||!v.desc){$('#aErr').textContent=!v.section?'Choose or type a section.':'Write a description.';return}
+  const x=old?copy(old):{id:'act-'+uid(),created:Date.now(),history:[],order:Math.max(0,...data.actions.filter(a=>a.section===v.section).map(a=>a.order||0))+1};
+  const changed=!old||old.status!==v.status||(old.date||'')!==v.date||(old.action||'')!==v.action;
+  Object.assign(x,v,secBuilding(v.section));if(old&&old.section!==v.section)x.order=Math.max(0,...data.actions.filter(a=>a.section===v.section).map(a=>a.order||0))+1;
+  if(changed){x.history=[...(x.history||[]),{date:today(),status:v.status,tdate:v.date,action:v.action}];x.updatedOn=today()}
+  closeAct();saveItem('actions',x);toast(old?'Action updated':'Action added');
+});
+$('#aSt').addEventListener('change',renderActions);$('#aq').addEventListener('input',renderActions);
+$('#aList').addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;const a=data.actions.find(x=>x.id===b.closest('[data-id]').dataset.id);if(!a)return;
+  if(b.dataset.act==='ahist'){ui.ahist=ui.ahist===a.id?null:a.id;renderActions();return}
+  if(!canWrite())return;
+  if(b.dataset.act==='aedit')openAct(a);
+  if(b.dataset.act==='adone'){const n=copy(a);n.status='Done';n.history=[...(n.history||[]),{date:today(),status:'Done',tdate:n.date||'',action:n.action||''}];n.updatedOn=today();saveItem('actions',n);toast('Marked done')}
+});
+const EXCELJS='https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
+const aTitle='Work Action Plan-Ongoing Work (Construction & Operations)';
+const aFile=ext=>('Work Action Plan '+dmy(today())+(ui.bl?' '+blName(ui.bl):ui.co?' '+coName(ui.co):'')).replace(/[^\p{L}\p{N} ._-]+/gu,' ').replace(/\s+/g,' ').trim()+'.'+ext;
+async function buildActXlsx(){
+  await lib(EXCELJS);const G=aRows($('#aInclDone').checked);
+  const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('Action Plan',{pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:'2:2'}});
+  ws.columns=[{width:7},{width:44},{width:20},{width:18},{width:50},{width:34}];
+  const thin={style:'thin',color:{argb:'FF8C8C8C'}},BR={top:thin,left:thin,bottom:thin,right:thin};
+  ws.mergeCells('A1:D1');const t=ws.getCell('A1');t.value=aTitle;t.font={bold:true,size:13};
+  const dc=ws.getCell('E1');dc.value=new Date(today()+'T00:00:00');dc.numFmt='dd-mmm-yy';dc.font={bold:true};dc.alignment={horizontal:'left'};
+  const h=ws.addRow(['S No','Description','Action By','Status/ Date','Action to be taken','Remarks']);
+  h.eachCell(c=>{c.font={bold:true};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFD9D9D9'}};c.border=BR;c.alignment={vertical:'middle',wrapText:true}});
+  for(const g of G){
+    const r=ws.addRow([g.s]);ws.mergeCells(r.number,1,r.number,6);r.getCell(1).font={bold:true,size:12};r.getCell(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFEDEAE5'}};r.getCell(1).border=BR;
+    g.items.forEach((a,i)=>{
+      const st=a.status&&a.date?a.status+' '+dmy(a.date):a.status||(a.date?new Date(a.date+'T00:00:00'):'');
+      const row=ws.addRow([(i+1).toFixed(1),a.desc,a.by||'',st,a.action||'',a.remarks||'']);
+      row.eachCell({includeEmpty:true},(c,n)=>{if(n>6)return;c.border=BR;c.alignment={vertical:'top',wrapText:true,horizontal:n===1?'center':'left'};
+        if(aUpd(a))c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2CC'}};if(aDone(a))c.font={color:{argb:'FF7F7F7F'}}});
+      if(st instanceof Date)row.getCell(4).numFmt='dd-mmm-yy';
+    });
+  }
+  ws.addRow([]);const n=ws.addRow(['','Highlighted rows = updated in the last 7 days'+($('#aInclDone').checked?' · grey rows = done':'')]);n.getCell(2).font={italic:true,color:{argb:'FF7F7F7F'}};
+  ws.views=[{state:'frozen',ySplit:2}];
+  return{name:aFile('xlsx'),data:new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})};
+}
+async function buildActPdf(){
+  await lib(JSPDF);await lib(JAT);const G=aRows($('#aInclDone').checked),asc=v=>String(v??'').replace(/[—–]/g,'-').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[^\x0A\x20-\x7E]/g,'');
+  const doc=new window.jspdf.jsPDF({orientation:'landscape',unit:'pt',format:'a4'}),H=doc.internal.pageSize.getHeight();
+  doc.setFont('helvetica','bold');doc.setFontSize(14);doc.text(asc(aTitle),40,40);doc.setFontSize(11);doc.text(dmy(today())+(ui.bl?'  |  '+asc(blName(ui.bl)):ui.co?'  |  '+asc(coName(ui.co)):''),40,58);
+  const body=[],meta=[];
+  for(const g of G){body.push([{content:asc(g.s),colSpan:6,styles:{fontStyle:'bold',fillColor:[237,234,229],fontSize:10}}]);meta.push(null);
+    g.items.forEach((a,i)=>{body.push([(i+1).toFixed(1),asc(a.desc),asc(a.by),asc([a.status,a.date?dmy(a.date):''].filter(Boolean).join(' ')),asc(a.action),asc(a.remarks)]);meta.push(a)})}
+  doc.autoTable({startY:70,head:[['S No','Description','Action By','Status/ Date','Action to be taken','Remarks']],body,theme:'grid',styles:{fontSize:8.5,cellPadding:4,overflow:'linebreak',valign:'top'},headStyles:{fillColor:[217,217,217],textColor:20},
+    columnStyles:{0:{cellWidth:34,halign:'center'},1:{cellWidth:190},2:{cellWidth:90},3:{cellWidth:80},4:{cellWidth:210}},margin:{left:30,right:30},
+    didParseCell:d=>{if(d.section!=='body')return;const a=meta[d.row.index];if(!a)return;if(aUpd(a))d.cell.styles.fillColor=[255,242,204];if(aDone(a))d.cell.styles.textColor=[127,127,127]}});
+  const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(120);doc.text('Highlighted = updated in the last 7 days   |   Page '+i+' of '+n,30,H-16)}
+  return{name:aFile('pdf'),data:doc.output('blob')};
+}
+$('#aXls').addEventListener('click',e=>download('actx',e.currentTarget));
+$('#aPdf').addEventListener('click',e=>download('actp',e.currentTarget));
 
 /* ---------- upload solar reports ---------- */
 const SOL_PFX={MP:'mega plaza',MC:'mega city',MM:'mega mall',ME:'mega center',RC:'reliance center'};
@@ -778,13 +911,13 @@ function render(){
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===ui.tab));
   const isM=COLS.includes(ui.tab);
   $('#solUp').hidden=ui.tab!=='utilities';$('#uRange').hidden=ui.tab!=='utilities';
-  $('#vTickets').hidden=ui.tab!=='tickets';$('#vReports').hidden=ui.tab!=='reports';$('#vSites').hidden=ui.tab!=='sites';$('#vMod').hidden=!isM;
-  $('#newBtn').textContent=isM?M[ui.tab].add:'+ New ticket';
+  $('#vTickets').hidden=ui.tab!=='tickets';$('#vReports').hidden=ui.tab!=='reports';$('#vSites').hidden=ui.tab!=='sites';$('#vMod').hidden=!isM;$('#vAct').hidden=ui.tab!=='actions';
+  $('#newBtn').textContent=isM?M[ui.tab].add:ui.tab==='actions'?'+ New action':'+ New ticket';
   if(isM){$('#mq').value=ui.mq}
   const smp=tickets.some(t=>t.sample)||COLS.some(c=>data[c].some(x=>x.sample));
   $('#banner').innerHTML=preview?'<div class="banner">Not connected to the Google Sheet — check your internet and reload. Changes now are not saved.</div>':
     smp&&live?'<div class="banner"><span style="flex:1">Sample entries are showing.</span><button class="btn sm" data-act="clearSample">Clear sample data</button></div>':'';
-  if(ui.tab==='tickets')renderTickets();else if(ui.tab==='reports')renderReports();else if(isM)renderMod();else renderSites();
+  if(ui.tab==='tickets')renderTickets();else if(ui.tab==='reports')renderReports();else if(isM)renderMod();else if(ui.tab==='actions')renderActions();else renderSites();
 }
 
 /* ---------- form ---------- */
@@ -812,7 +945,7 @@ document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.cl
 $('#sCo').addEventListener('change',e=>{ui.co=e.target.value;ui.bl='';render()});
 $('#chips').addEventListener('click',e=>{const b=e.target.closest('[data-co]');if(b){ui.co=b.dataset.co;ui.bl='';ui.open=null;render()}});
 $('#sBl').addEventListener('change',e=>{ui.bl=e.target.value;render()});
-$('#newBtn').addEventListener('click',()=>{if(!canWrite())return;if(COLS.includes(ui.tab))openG(ui.tab);else openForm()});
+$('#newBtn').addEventListener('click',()=>{if(!canWrite())return;if(COLS.includes(ui.tab))openG(ui.tab);else if(ui.tab==='actions')openAct();else openForm()});
 $('#q').addEventListener('input',e=>{ui.q=e.target.value;renderTickets()});
 $('#fSt').addEventListener('change',e=>{ui.st=e.target.value;ui.q='';$('#q').value='';renderTickets()});
 $('#fAr').addEventListener('change',e=>{ui.ar=e.target.value;ui.q='';$('#q').value='';renderTickets()});
@@ -864,7 +997,7 @@ $('#addRow').addEventListener('click',()=>{$('#fRows').insertAdjacentHTML('befor
 $('#fRows').addEventListener('click',e=>{if(e.target.closest('.x'))e.target.closest('.fr').remove()});
 $('#fCancel').addEventListener('click',closeForm);
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')closeForm()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('#ov').hidden)closeForm();if(!$('#gov').hidden)closeG()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('#aov').hidden)closeAct();if(!$('#ov').hidden)closeForm();if(!$('#gov').hidden)closeG()}});
 $('#fm').addEventListener('submit',e=>{
   e.preventDefault();
   const old=ui.edit?tickets.find(x=>x.id===ui.edit):null;
@@ -916,7 +1049,7 @@ async function load(first){
     const s=(all.settings||[]).find(x=>x.id==='sites');
     sites={companies:s?.companies||[],buildings:s?.buildings||[]};
     tickets=(all.tickets||[]).map(t=>(t.tasks=t.tasks||[],t));
-    for(const c of COLS)data[c]=all[c]||[];
+    for(const c of COLS)data[c]=all[c]||[];data.actions=all.actions||[];
     live=true;preview=false;render();
   }catch(e){if(String(e?.message)==='Wrong PIN')return;if(first){preview=true;render()}toast('Could not load: '+(e?.message||e))}
 }
