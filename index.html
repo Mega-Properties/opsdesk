@@ -340,18 +340,19 @@ function renderTickets(){
   const q=ui.q.trim().toLowerCase();
   let ls=all.filter(t=>{
     const s=status(t);
+    if(q){const h=[tno(t),t.title,t.location,t.tenant,t.assignee,t.reportedBy,blName(t.buildingId),coName(t.companyId),...t.tasks.map(x=>x.trade+' '+x.desc)].join(' ').toLowerCase();return h.includes(q)}
     if(ui.st==='active'&&s==='Closed')return false;
     if(ui.st==='overdue'&&!overdue(t))return false;
     if(!['active','all','overdue'].includes(ui.st)&&s!==ui.st)return false;
     if(ui.ar&&t.areaType!==ui.ar)return false;
-    if(q){const h=[tno(t),t.title,t.location,t.tenant,t.assignee,t.reportedBy,blName(t.buildingId),coName(t.companyId),...t.tasks.map(x=>x.trade+' '+x.desc)].join(' ').toLowerCase();if(!h.includes(q))return false}
     return true});
+  $('#fSt').disabled=$('#fAr').disabled=!!q;$('#fSt').style.opacity=$('#fAr').style.opacity=q?.45:1;
   ls.sort((a,b)=>{const ca=status(a)==='Closed',cb=status(b)==='Closed';if(ca!==cb)return ca?1:-1;if(ca)return (b.closed||'').localeCompare(a.closed||'');
     return (overdue(b)-overdue(a))||(PRI[b.priority]-PRI[a.priority])||(tgt(a)||'9').localeCompare(tgt(b)||'9')});
   const L=$('#list');
   if(!sites.buildings.length&&(live||preview)){L.innerHTML=`<div class="empty"><p>Start by adding your companies and buildings.</p><button class="btn" data-go="sites">Set up companies &amp; buildings</button></div>`;return}
   if(!live&&!preview){L.innerHTML='<div class="empty">Loading tickets…</div>';return}
-  if(!ls.length){L.innerHTML=`<div class="empty">No tickets match. ${all.length?'Try another filter.':'Tap “New ticket” to log the first repair.'}</div>`;return}
+  if(!ls.length){L.innerHTML=`<div class="empty">No tickets match. ${all.length?(q?'Check the ticket number or words.':'Try another filter.'):'Tap “New ticket” to log the first repair.'}</div>`;return}
   L.innerHTML=ls.map(card).join('');
 }
 function card(t){
@@ -734,8 +735,8 @@ $('#chips').addEventListener('click',e=>{const b=e.target.closest('[data-co]');i
 $('#sBl').addEventListener('change',e=>{ui.bl=e.target.value;render()});
 $('#newBtn').addEventListener('click',()=>{if(!canWrite())return;if(COLS.includes(ui.tab))openG(ui.tab);else openForm()});
 $('#q').addEventListener('input',e=>{ui.q=e.target.value;renderTickets()});
-$('#fSt').addEventListener('change',e=>{ui.st=e.target.value;renderTickets()});
-$('#fAr').addEventListener('change',e=>{ui.ar=e.target.value;renderTickets()});
+$('#fSt').addEventListener('change',e=>{ui.st=e.target.value;ui.q='';$('#q').value='';renderTickets()});
+$('#fAr').addEventListener('change',e=>{ui.ar=e.target.value;ui.q='';$('#q').value='';renderTickets()});
 document.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('[data-per]');if(b){ui.per=b.dataset.per;ui.off=0;renderReports()}});
 $('#prev').addEventListener('click',()=>{ui.off--;renderReports()});
 $('#next').addEventListener('click',()=>{ui.off++;renderReports()});
